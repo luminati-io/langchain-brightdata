@@ -19,6 +19,9 @@ SEARCH_TIMEOUT = 60
 ZONE_CREATE_TIMEOUT = 120
 ZONE_READY_TIMEOUT = 240
 ZONE_READY_POLL = 5
+# A request with no timeout can hang for ever. These two had none.
+UNLOCKER_TIMEOUT = 120
+SCRAPER_TIMEOUT = 120
 
 # Only these two return structured results (measured 2026-11-26, 10 runs per engine).
 SEARCH_ENGINES = ("google", "bing")
@@ -216,6 +219,7 @@ class BrightDataUnlockerAPIWrapper(BrightDataAPIWrapper):
             f"{BRIGHTDATA_API_URL}/request",
             json=params,
             headers=self._get_headers(),
+            timeout=UNLOCKER_TIMEOUT,
         )
 
         if _zone_missing(response):
@@ -499,6 +503,7 @@ class BrightDataWebScraperAPIWrapper(BrightDataAPIWrapper):
             params={"dataset_id": dataset_id, "include_errors": "true"},
             json=[request_data],
             headers=self._get_headers(),
+            timeout=SCRAPER_TIMEOUT,
         )
 
         if response.status_code == 200:
@@ -518,6 +523,7 @@ class BrightDataWebScraperAPIWrapper(BrightDataAPIWrapper):
                     f"{BRIGHTDATA_API_URL}/datasets/v3/snapshot/{snapshot_id}",
                     params={"format": "json"},
                     headers=self._get_headers(),
+                    timeout=SCRAPER_TIMEOUT,
                 )
 
                 if snapshot_response.status_code == 200:
