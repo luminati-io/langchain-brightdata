@@ -38,7 +38,7 @@ Every release goes out as a release candidate (rc) first. pip installs an rc onl
 4. In a clean virtual environment, install the rc and check it:
    ```sh
    pip install langchain-brightdata==X.Y.Zrc1
-   python -c "from importlib.metadata import version; from langchain_brightdata import BrightDataSERP, BrightDataUnlocker, BrightDataWebScraperAPI; print(version('langchain-brightdata'))"
+   python -c "from importlib.metadata import version; from langchain_brightdata import BrightDataSERP, BrightDataWebFetch, BrightDataWebScraperAPI; print(version('langchain-brightdata'))"
    ```
    `pip install --pre langchain-brightdata` works too, but takes the newest pre-release, which may not be this one. If pip does not see the new version yet, wait a minute. If the change touches a tool, try one real call with your own key.
 5. If the rc is good, open a PR that sets the version to `X.Y.Z`, merge it, tag `vX.Y.Z` on that commit, approve, and check again with `pip install langchain-brightdata==X.Y.Z`. If the rc is not good, fix it on a PR and release `X.Y.Zrc2` the same way.

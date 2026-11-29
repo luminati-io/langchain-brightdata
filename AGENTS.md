@@ -33,7 +33,7 @@ Before a PR is ready, also run a security review of the whole diff against `main
 
 ## Where things are
 
-- `langchain_brightdata/`: the package. `brightdata_search.py` (BrightDataSERP), `brightdata_unlocker.py` (BrightDataUnlocker), `brightdata_scraper.py` (BrightDataWebScraperAPI and its dataset ids), `_utilities.py` (API wrappers).
+- `langchain_brightdata/`: the package. `brightdata_search.py` (BrightDataSERP), `brightdata_web_fetch.py` (BrightDataWebFetch), `brightdata_scraper.py` (BrightDataWebScraperAPI and its dataset ids), `_utilities.py` (API wrappers).
 - `tests/conftest.py`: the fake key every test gets.
 - `tests/unit_tests/`: offline, replay, LangChain standard, tool contract and release guard tests.
 - `tests/fixtures/`: the recorded replies the replay tests serve.
