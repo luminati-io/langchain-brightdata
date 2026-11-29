@@ -30,7 +30,9 @@ def gate_step():
             break
         step.append(line)
     run = step.index("        run: |")
-    shell = [line.split(":", 1)[1].strip() for line in step[:run] if "shell:" in line]
+    shell = [
+        line.split(":", 1)[1].strip() for line in step[:run] if line.startswith("        shell:")
+    ]
     script = "\n".join(line[10:] for line in step[run + 1 :]).strip() + "\n"
     return {"shell": shell[0] if shell else None, "run": script}
 
@@ -84,6 +86,17 @@ CASES = {
     ),
     "a run with no results list": ({"python.sarif": json.dumps({"runs": [{}]})}, False),
     "a file with no runs key": ({"python.sarif": "{}"}, False),
+    "a file with only spaces": ({"python.sarif": " \n "}, False),
+    "runs that is null": ({"python.sarif": json.dumps({"runs": None})}, False),
+    "a results list that is null": (
+        {"python.sarif": json.dumps({"runs": [{"results": None}]})},
+        False,
+    ),
+    "results that is not a list": (
+        {"python.sarif": json.dumps({"runs": [{"results": {}}]})},
+        False,
+    ),
+    "a list at the top of the file": ({"python.sarif": "[]"}, False),
     "two JSON documents in one file": ({"python.sarif": sarif() + sarif()}, False),
     "a results file with a space in its name": ({"my scan.sarif": sarif()}, True),
 }
@@ -134,6 +147,14 @@ def test_no_results_file_is_reported_as_a_scan_that_did_not_report(tmp_path, fil
 
     assert done.returncode == 1
     assert "No CodeQL results file" in done.stdout and "did not report" in done.stdout
+
+
+@pytest.mark.parametrize("text", ["", "oops", "{}", json.dumps({"runs": []})])
+def test_a_results_file_without_a_run_is_named(tmp_path, text):
+    done = run_gate(tmp_path, {"actions.sarif": sarif(), "python.sarif": text})
+
+    assert done.returncode == 1
+    assert "python.sarif holds no CodeQL run with results" in done.stdout
 
 
 def test_a_clean_scan_says_how_many_files_it_read(tmp_path):
