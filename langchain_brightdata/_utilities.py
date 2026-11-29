@@ -68,7 +68,7 @@ def _real_status(response: requests.Response) -> int:
     403 and 502). An outer status that is itself an error always stands.
     """
     inner = response.headers.get("x-brd-status-code", "").strip()
-    if response.status_code < 400 and re.fullmatch(r"[0-9]{3}", inner):
+    if response.status_code < 400 and re.fullmatch(r"[1-5][0-9]{2}", inner):
         return int(inner)
     return response.status_code
 
@@ -130,7 +130,11 @@ def _is_rate_limit(response: requests.Response) -> bool:
 
 
 def _search_can_retry(response: requests.Response) -> bool:
-    """False when the same request would get the same answer: a 4xx status or a rate limit."""
+    """False when the same request would get the same answer: a 4xx status or a rate limit.
+
+    The one exception is the 15-second block on a query that just failed: it is sent
+    with status 429, and waiting does fix it.
+    """
     code = _error_code(response)
     if code in _QUERY_BLOCKED_CODES:
         return True

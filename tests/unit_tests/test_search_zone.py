@@ -335,6 +335,8 @@ def test_a_failed_create_with_an_empty_reply_says_so(rsps):
 @pytest.mark.parametrize("status", ["400", "404", "407", "429"])
 def test_a_new_zone_is_polled_through_error_statuses_that_carry_no_code(rsps, status):
     # Not seen live, and not ruled out: without an error code this may be start-up noise.
+    # Seen live on 2026-11-29 from a new zone: real 502 [captcha], then real 429
+    # [failed_query_rejected]. Both are retried, so the wait went on to results.
     missing_400(rsps)
     created(rsps)
     rsps.add(

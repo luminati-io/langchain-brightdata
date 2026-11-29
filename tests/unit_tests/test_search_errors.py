@@ -544,7 +544,7 @@ def test_a_reply_with_no_reason_is_reported_as_it_is(rsps, waits, reply, said):
     assert message.rsplit("). ", 1)[1] in (SAME_REQUEST, SEARCH_AGAIN)
 
 
-@pytest.mark.parametrize("header", ["\u00b2", "4000", "40", "abc", ""])
+@pytest.mark.parametrize("header", ["\u00b2", "4000", "40", "abc", "", "000", "999", "600"])
 def test_a_status_header_that_is_not_a_status_is_ignored(rsps, waits, header):
     rsps.add(
         responses.POST,
