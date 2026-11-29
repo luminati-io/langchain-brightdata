@@ -178,7 +178,8 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
         """Return the page at `url` as markdown, plain text or HTML.
 
         `country` is a two-letter code (for example "de") to read the page as it is
-        shown in that country. Leave it out for Bright Data's default location.
+        shown in that country. It is sent as given: Bright Data checks it and a code it
+        does not know comes back as an error. Leave it out for the default location.
 
         Raises ValueError with what went wrong when the page cannot be read.
         """
@@ -186,14 +187,7 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
             raise ValueError(f'format must be one of {", ".join(FETCH_FIELDS)}, not "{format}"')
         page_input = {"url": url}
         if country:
-            code = country.strip().upper()
-            if len(code) != 2 or not code.isalpha():
-                raise ValueError(
-                    f'country must be a two-letter country code such as "us" or "de", '
-                    f'not "{country}"'
-                )
-            # Bright Data asks for upper case; lower case works but is not echoed back.
-            page_input["country"] = code
+            page_input["country"] = country
         try:
             response = requests.post(
                 f"{BRIGHTDATA_API_URL}/datasets/v3/scrape",

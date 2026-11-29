@@ -168,12 +168,12 @@ def test_no_country_sends_only_the_url(rsps):
     assert sent_input(rsps) == [{"url": PAGE}]
 
 
-@pytest.mark.parametrize("given", ["de", "DE", " de "])
-def test_country_is_sent_in_upper_case(rsps, given):
+@pytest.mark.parametrize("given", ["de", "DE", "ß"])
+def test_country_is_sent_exactly_as_given(rsps, given):
     reply(rsps, [RECORD])
 
     assert BrightDataWebFetch().invoke({"url": PAGE, "country": given}) == MARKDOWN
-    assert sent_input(rsps) == [{"url": PAGE, "country": "DE"}]
+    assert sent_input(rsps) == [{"url": PAGE, "country": given}]
 
 
 def test_country_set_on_the_tool_is_the_default(rsps):
@@ -181,7 +181,7 @@ def test_country_set_on_the_tool_is_the_default(rsps):
 
     BrightDataWebFetch(country="jp").invoke({"url": PAGE})
 
-    assert sent_input(rsps) == [{"url": PAGE, "country": "JP"}]
+    assert sent_input(rsps) == [{"url": PAGE, "country": "jp"}]
 
 
 def test_country_in_the_call_wins_over_the_tool_default(rsps):
@@ -189,12 +189,20 @@ def test_country_in_the_call_wins_over_the_tool_default(rsps):
 
     BrightDataWebFetch(country="jp").invoke({"url": PAGE, "country": "fr"})
 
-    assert sent_input(rsps) == [{"url": PAGE, "country": "FR"}]
+    assert sent_input(rsps) == [{"url": PAGE, "country": "fr"}]
 
 
-@pytest.mark.parametrize("bad", ["germany", "d", "d3", "123"])
-def test_a_bad_country_is_an_error_and_nothing_is_sent(rsps, bad):
-    result = BrightDataWebFetch().invoke({"url": PAGE, "country": bad})
+def test_a_country_bright_data_refuses_comes_back_as_its_error(rsps):
+    # Copied from the live reply for country "XX" on 2026-11-29.
+    refused = {
+        "input": {"url": PAGE, "country": "XX"},
+        "error": "Crawler error: country validation error: "
+        "country code does not belong to a country",
+        "error_code": "bad_cmd_arg",
+    }
+    reply(rsps, [refused])
 
-    assert "two-letter country code" in result
-    assert len(rsps.calls) == 0
+    result = BrightDataWebFetch().invoke({"url": PAGE, "country": "XX"})
+
+    assert result.startswith(f"Could not read {PAGE}")
+    assert "country code does not belong to a country" in result
