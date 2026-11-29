@@ -80,6 +80,22 @@ def test_a_tool_call_the_old_way_is_told_too(rsps):
     assert message.status == "success"
 
 
+@pytest.mark.parametrize("value", [0, "", False, "20", -1])
+def test_any_results_count_value_is_told(rsps, value):
+    with pytest.warns(LangChainDeprecationWarning, match="results_count no longer does"):
+        result = BrightDataSERP().invoke({"query": "pizza", "results_count": value})
+
+    assert result == RESULTS
+
+
+def test_a_refused_call_is_not_also_warned():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        reply = BrightDataSERP().invoke({"query": "pizza", "zone": "x", "results_count": 20})
+
+    assert reply.startswith("zone cannot be set in a search call")
+
+
 def test_a_call_with_no_results_count_value_gets_no_warning(rsps):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
