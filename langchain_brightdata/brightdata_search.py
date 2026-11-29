@@ -8,6 +8,13 @@ from pydantic import BaseModel, Field, model_validator
 
 from ._utilities import BrightDataSERPAPIWrapper, warn_results_count
 
+# A missing zone is created in the account, so its name is the developer's choice,
+# made once on the tool. A search call, and so the model, cannot set it.
+ZONE_IN_CALL = (
+    "zone cannot be set in a search call. Set it once when creating the tool: "
+    'BrightDataSERP(zone="your_zone").'
+)
+
 
 class BrightDataSERPInput(BaseModel):
     """Input for BrightData's SERP API."""
@@ -17,13 +24,10 @@ class BrightDataSERPInput(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _zone_is_set_on_the_tool(cls, data: Any) -> Any:
-        # A missing zone is created in the account, so its name is the developer's
-        # choice, made once on the tool. A search call, and so the model, cannot set it.
+        # Backstop for code that validates this schema itself. Tool calls are
+        # refused earlier, in BrightDataSERP._to_args_and_kwargs.
         if isinstance(data, dict) and data.get("zone") is not None:
-            raise ValueError(
-                "zone cannot be set in a search call. Set it once when creating the tool: "
-                'BrightDataSERP(zone="your_zone").'
-            )
+            raise ValueError(ZONE_IN_CALL)
         return data
 
     search_engine: Optional[str] = Field(
@@ -133,6 +137,14 @@ class BrightDataSERP(BaseTool):
             warn_results_count(stacklevel=3)
 
         super().__init__(**kwargs)
+
+    def _to_args_and_kwargs(self, tool_input: Any, *args: Any, **kwargs: Any) -> Any:
+        # Refused here, before validation, so it reaches the model as readable text
+        # like this tool's other errors. A validation error raised by the input
+        # schema as a whole arrives blank on some agent executors.
+        if isinstance(tool_input, dict) and tool_input.get("zone") is not None:
+            raise ToolException(ZONE_IN_CALL)
+        return super()._to_args_and_kwargs(tool_input, *args, **kwargs)
 
     def _run(
         self,

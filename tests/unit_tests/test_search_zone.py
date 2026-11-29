@@ -10,7 +10,9 @@ and the header `x-brd-err-code: client_10002`. A zone created through POST /zone
 went on answering "not found" for up to about two minutes.
 """
 
+import asyncio
 import json
+import sys
 
 import pytest
 import requests
@@ -237,11 +239,50 @@ def test_the_model_cannot_set_the_zone():
     assert "zone" not in tool.tool_call_schema.model_json_schema()["properties"]
 
 
-def test_a_zone_in_the_call_is_refused_and_nothing_is_sent(rsps):
-    with pytest.raises(Exception, match="zone cannot be set in a search call"):
-        BrightDataSERP().invoke({"query": "bright data", "zone": "made_up"})
+REFUSAL = (
+    "zone cannot be set in a search call. Set it once when creating the tool: "
+    'BrightDataSERP(zone="your_zone").'
+)
 
+
+def test_a_zone_in_the_call_is_refused_and_nothing_is_sent(rsps):
+    reply = BrightDataSERP().invoke({"query": "bright data", "zone": "made_up"})
+
+    assert reply == REFUSAL
     assert len(rsps.calls) == 0
+
+
+def test_the_refusal_reaches_an_agent_as_a_readable_error(rsps):
+    # Agent executors call the tool with a tool call and hand the model the
+    # message that comes back.
+    call = {
+        "name": "brightdata_serp",
+        "args": {"query": "bright data", "zone": "made_up"},
+        "id": "call_1",
+        "type": "tool_call",
+    }
+
+    message = BrightDataSERP().invoke(call)
+
+    assert message.content == REFUSAL
+    assert message.status == "error"
+    assert len(rsps.calls) == 0
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="asyncio needs a TCP socket pair on Windows, which the offline tests block",
+)
+def test_a_zone_in_an_async_call_is_refused_too(rsps):
+    reply = asyncio.run(BrightDataSERP().ainvoke({"query": "bright data", "zone": "made_up"}))
+
+    assert reply == REFUSAL
+    assert len(rsps.calls) == 0
+
+
+def test_the_input_schema_refuses_a_zone_on_its_own():
+    with pytest.raises(ValueError, match="zone cannot be set in a search call"):
+        BrightDataSERP().get_input_schema().model_validate({"query": "q", "zone": "made_up"})
 
 
 def test_the_zone_set_on_the_tool_is_the_one_used(rsps):

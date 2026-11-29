@@ -304,7 +304,7 @@ profile = scraper.invoke({
 
 ### Zone Configuration
 
-Bright Data uses "zones" to manage API configurations. Only `BrightDataSERP` needs one. It uses a zone named `serp`, and you do not have to create it: if the account does not have the zone yet, the first search creates it (this needs an API key with the Admin or Ops role, and the first search takes about a minute).
+Bright Data uses "zones" to manage API configurations. Only `BrightDataSERP` needs one. It uses a zone named `serp`, and you do not have to create it: if the account does not have the zone yet, the first search creates it. This needs an API key with the Admin or Ops role, and that first search can take a few minutes while the new zone starts up.
 
 To use another zone, set it when creating the tool:
 
@@ -317,7 +317,7 @@ serp = BrightDataSERP(
 )
 ```
 
-The zone cannot be set in a search call, so an AI model can never choose or create a zone. A call that passes `zone` is refused with an error that says to set it on the tool.
+The zone cannot be set in a search call, so an AI model can never choose the zone. A call that passes a `zone` is not sent: it returns an error that says to set the zone on the tool.
 
 You can see your zones in the [Bright Data dashboard](https://brightdata.com/cp/zones).
 
