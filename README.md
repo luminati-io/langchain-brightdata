@@ -24,7 +24,7 @@
 **langchain-brightdata** provides LangChain tools for [Bright Data](https://brightdata.com)'s web data APIs, enabling your AI agents to:
 
 - **Search** - Query search engines with geo-targeting and language customization
-- **Unlock** - Access geo-restricted or bot-protected websites
+- **Fetch** - Read any web page, including bot-protected and geo-restricted ones
 - **Scrape** - Extract structured data from Amazon, LinkedIn, and 100+ domains
 
 ---
@@ -137,6 +137,9 @@ content = fetch.invoke({"url": "https://example.com"})
 
 # Plain text or the page source
 content = fetch.invoke({"url": "https://example.com", "format": "text"})
+
+# The page as shown in Germany
+content = fetch.invoke({"url": "https://example.com", "country": "de"})
 ```
 
 A page that cannot be read comes back as an error that names the URL and the reason, never as page content.
@@ -147,6 +150,9 @@ A page that cannot be read comes back as an error that names the URL and the rea
 |-----------|------|---------|-------------|
 | `url` | str | required | Full URL of the page to read |
 | `format` | str | `"markdown"` | `"markdown"`, `"text"` (plain text) or `"html"` (page source) |
+| `country` | str | `None` | Two-letter country code to read the page from, such as `"de"`. `None` uses Bright Data's default location |
+
+Both can also be set when creating the tool, as defaults: `BrightDataWebFetch(format="text", country="de")`.
 
 `BrightDataUnlocker` was removed. Use `BrightDataWebFetch` instead.
 

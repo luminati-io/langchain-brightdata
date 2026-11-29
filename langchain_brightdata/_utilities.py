@@ -172,13 +172,28 @@ class BrightDataAPIWrapper(BaseModel):
 class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
     """Wrapper for the Bright Data Fetch API. Reads one page; needs no zone."""
 
-    def fetch_page(self, url: str, format: str = "markdown") -> str:
+    def fetch_page(
+        self, url: str, format: str = "markdown", country: Optional[str] = None
+    ) -> str:
         """Return the page at `url` as markdown, plain text or HTML.
+
+        `country` is a two-letter code (for example "de") to read the page as it is
+        shown in that country. Leave it out for Bright Data's default location.
 
         Raises ValueError with what went wrong when the page cannot be read.
         """
         if format not in FETCH_FIELDS:
             raise ValueError(f'format must be one of {", ".join(FETCH_FIELDS)}, not "{format}"')
+        page_input = {"url": url}
+        if country:
+            code = country.strip().upper()
+            if len(code) != 2 or not code.isalpha():
+                raise ValueError(
+                    f'country must be a two-letter country code such as "us" or "de", '
+                    f'not "{country}"'
+                )
+            # Bright Data asks for upper case; lower case works but is not echoed back.
+            page_input["country"] = code
         try:
             response = requests.post(
                 f"{BRIGHTDATA_API_URL}/datasets/v3/scrape",
@@ -187,7 +202,7 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
                     "format": "json",
                     "include_errors": "true",
                 },
-                json=[{"url": url}],
+                json=[page_input],
                 headers=self._get_headers(),
                 timeout=FETCH_TIMEOUT,
             )

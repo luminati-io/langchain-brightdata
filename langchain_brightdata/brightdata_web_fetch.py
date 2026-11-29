@@ -24,6 +24,14 @@ class BrightDataWebFetchInput(BaseModel):
         ),
     )
 
+    country: Optional[str] = Field(
+        default=None,
+        description=(
+            'Two-letter country code, such as "us", "de" or "jp", to read the page as '
+            "it is shown in that country. Leave empty unless the content depends on location."
+        ),
+    )
+
 
 class BrightDataWebFetch(BaseTool):
     """Read one web page and return its content.
@@ -55,6 +63,7 @@ class BrightDataWebFetch(BaseTool):
     handle_tool_error: bool = True
 
     format: PageFormat = "markdown"
+    country: Optional[str] = None
 
     api_wrapper: BrightDataWebFetchAPIWrapper = Field(default_factory=BrightDataWebFetchAPIWrapper)
 
@@ -71,10 +80,13 @@ class BrightDataWebFetch(BaseTool):
         self,
         url: str,
         format: Optional[PageFormat] = None,
+        country: Optional[str] = None,
         run_manager: Optional[CallbackManagerForToolRun] = None,
     ) -> str:
         """Read the page at `url`."""
         try:
-            return self.api_wrapper.fetch_page(url, format=format or self.format)
+            return self.api_wrapper.fetch_page(
+                url, format=format or self.format, country=country or self.country
+            )
         except Exception as e:
             raise ToolException(str(e)) from e

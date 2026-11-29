@@ -22,7 +22,8 @@
       "description": "Read one web page and return its content as markdown, including pages that block ordinary requests. Use it when you have a URL and need what the page says. Input is the page URL.",
       "args": {
         "url": "The full URL of the page to read, starting with https://",
-        "format": "How to return the page: \"markdown\" (default, best for reading), \"text\" (plain text) or \"html\" (the page source)."
+        "format": "How to return the page: \"markdown\" (default, best for reading), \"text\" (plain text) or \"html\" (the page source).",
+        "country": "Two-letter country code, such as \"us\", \"de\" or \"jp\", to read the page as it is shown in that country. Leave empty unless the content depends on location."
       },
       "required": [
         "url"

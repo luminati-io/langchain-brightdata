@@ -153,4 +153,48 @@ def test_wrapper_raises_so_developers_can_catch(rsps):
 def test_the_model_cannot_set_account_settings():
     fields = BrightDataWebFetch().get_input_schema().model_fields
 
-    assert list(fields) == ["url", "format"]
+    assert list(fields) == ["url", "format", "country"]
+
+
+def sent_input(rsps):
+    return json.loads(rsps.calls[0].request.body)
+
+
+def test_no_country_sends_only_the_url(rsps):
+    reply(rsps, [RECORD])
+
+    BrightDataWebFetch().invoke({"url": PAGE})
+
+    assert sent_input(rsps) == [{"url": PAGE}]
+
+
+@pytest.mark.parametrize("given", ["de", "DE", " de "])
+def test_country_is_sent_in_upper_case(rsps, given):
+    reply(rsps, [RECORD])
+
+    assert BrightDataWebFetch().invoke({"url": PAGE, "country": given}) == MARKDOWN
+    assert sent_input(rsps) == [{"url": PAGE, "country": "DE"}]
+
+
+def test_country_set_on_the_tool_is_the_default(rsps):
+    reply(rsps, [RECORD])
+
+    BrightDataWebFetch(country="jp").invoke({"url": PAGE})
+
+    assert sent_input(rsps) == [{"url": PAGE, "country": "JP"}]
+
+
+def test_country_in_the_call_wins_over_the_tool_default(rsps):
+    reply(rsps, [RECORD])
+
+    BrightDataWebFetch(country="jp").invoke({"url": PAGE, "country": "fr"})
+
+    assert sent_input(rsps) == [{"url": PAGE, "country": "FR"}]
+
+
+@pytest.mark.parametrize("bad", ["germany", "d", "d3", "123"])
+def test_a_bad_country_is_an_error_and_nothing_is_sent(rsps, bad):
+    result = BrightDataWebFetch().invoke({"url": PAGE, "country": bad})
+
+    assert "two-letter country code" in result
+    assert len(rsps.calls) == 0
