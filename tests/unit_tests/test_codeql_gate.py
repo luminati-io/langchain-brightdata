@@ -15,15 +15,24 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
 
 WORKFLOW = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "security.yml"
 RULE = "py/clear-text-logging-sensitive-data"
 
 
 def gate_step():
-    steps = yaml.safe_load(WORKFLOW.read_text("utf-8"))["jobs"]["codeql"]["steps"]
-    return next(step for step in steps if step["name"] == "Fail on any finding")
+    """The step as written in the workflow file: its shell, and its script without indent."""
+    lines = WORKFLOW.read_text("utf-8").splitlines()
+    start = lines.index("      - name: Fail on any finding")
+    step = []
+    for line in lines[start + 1 :]:
+        if line.strip() and len(line) - len(line.lstrip()) <= 6:
+            break
+        step.append(line)
+    run = step.index("        run: |")
+    shell = [line.split(":", 1)[1].strip() for line in step[:run] if "shell:" in line]
+    script = "\n".join(line[10:] for line in step[run + 1 :]).strip() + "\n"
+    return {"shell": shell[0] if shell else None, "run": script}
 
 
 def sarif(*results):
@@ -48,6 +57,11 @@ CASES = {
     "one clean results file": ({"python.sarif": sarif()}, True),
     "two clean results files": ({"python.sarif": sarif(), "actions.sarif": sarif()}, True),
     "one finding": ({"python.sarif": sarif(FINDING)}, False),
+    "two findings": ({"python.sarif": sarif(FINDING, FINDING)}, False),
+    "three findings in two files": (
+        {"actions.sarif": sarif(FINDING), "python.sarif": sarif(FINDING, FINDING)},
+        False,
+    ),
     "a finding in the second file": (
         {"actions.sarif": sarif(), "python.sarif": sarif(FINDING)},
         False,
@@ -63,6 +77,15 @@ CASES = {
         {"actions.sarif": sarif(), "python.sarif": "oops"},
         False,
     ),
+    "a clean file next to an empty one": ({"actions.sarif": sarif(), "python.sarif": ""}, False),
+    "a clean file next to one with no run": (
+        {"actions.sarif": sarif(), "python.sarif": json.dumps({"runs": []})},
+        False,
+    ),
+    "a run with no results list": ({"python.sarif": json.dumps({"runs": [{}]})}, False),
+    "a file with no runs key": ({"python.sarif": "{}"}, False),
+    "two JSON documents in one file": ({"python.sarif": sarif() + sarif()}, False),
+    "a results file with a space in its name": ({"my scan.sarif": sarif()}, True),
 }
 
 
@@ -77,7 +100,7 @@ def run_gate(tmp_path, files):
             (results / name).write_text(text, "utf-8")
     # GitHub runs a "shell: bash" step as: bash --noprofile --norc -eo pipefail {0}
     script = tmp_path / "step.sh"
-    script.write_text(gate_step()["run"], "utf-8", newline="\n")
+    script.write_bytes(gate_step()["run"].encode("utf-8"))
     return subprocess.run(
         [bash, "--noprofile", "--norc", "-eo", "pipefail", script.as_posix()],
         env={**os.environ, "RESULTS_DIR": results.as_posix()},
@@ -95,6 +118,28 @@ def test_the_step_runs_with_bash_so_a_failed_command_stops_it():
 
 def test_the_step_never_reads_results_through_a_pipe_from_cat():
     assert "cat " not in gate_step()["run"]
+
+
+def test_the_script_is_read_whole_from_the_workflow_file():
+    script = gate_step()["run"]
+
+    assert script.startswith("shopt -s nullglob\n")
+    assert script.rstrip().endswith("fi")
+    assert "\r" not in script and "${{" not in script
+
+
+@pytest.mark.parametrize("files", [None, {}, {"notes.txt": "hello"}])
+def test_no_results_file_is_reported_as_a_scan_that_did_not_report(tmp_path, files):
+    done = run_gate(tmp_path, files)
+
+    assert done.returncode == 1
+    assert "No CodeQL results file" in done.stdout and "did not report" in done.stdout
+
+
+def test_a_clean_scan_says_how_many_files_it_read(tmp_path):
+    done = run_gate(tmp_path, {"python.sarif": sarif(), "actions.sarif": sarif()})
+
+    assert "CodeQL results files: 2, findings: 0" in done.stdout
 
 
 @pytest.mark.parametrize("name", CASES)
