@@ -301,3 +301,18 @@ def test_only_the_zone_set_on_the_tool_is_ever_created(rsps):
     BrightDataSERP(zone="my_serp").invoke({"query": "bright data"})
 
     assert json.loads(rsps.calls[1].request.body)["zone"]["name"] == "my_serp"
+
+
+@pytest.mark.parametrize("zone", ["", " ", 0, False, [], "serp"])
+def test_any_zone_value_in_the_call_gets_the_same_refusal(rsps, zone):
+    reply = BrightDataSERP().invoke({"query": "bright data", "zone": zone})
+
+    assert reply == REFUSAL
+    assert len(rsps.calls) == 0
+
+
+def test_the_search_itself_takes_no_zone():
+    import inspect
+
+    assert "zone" not in inspect.signature(BrightDataSERP._run).parameters
+

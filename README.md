@@ -317,7 +317,7 @@ serp = BrightDataSERP(
 )
 ```
 
-The zone cannot be set in a search call, so an AI model can never choose the zone. A call that passes a `zone` is not sent: it returns an error that says to set the zone on the tool.
+The zone cannot be set in a search call, so an AI model can never choose the zone. A call that sets a `zone` is not sent: it returns an error that says to set the zone on the tool.
 
 You can see your zones in the [Bright Data dashboard](https://brightdata.com/cp/zones).
 
