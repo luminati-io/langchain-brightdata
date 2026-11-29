@@ -363,6 +363,14 @@ def own_words(reply):
     return headers.get("x-brd-err-msg") or headers.get("x-brd-error") or reply["body"]
 
 
+# The only sentences the package adds after the reply. Neither names a cause.
+SAME_REQUEST = (
+    "A retry would send the same request. Check the API key, the zone and the search "
+    "settings against Bright Data's reply."
+)
+SEARCH_AGAIN = "You can search again after 15 seconds, or reword the query."
+FEWER = "Send fewer searches per minute, then try again."
+
 # Sentences that name a cause. The API's own text says what went wrong; ours must not.
 OUR_GUESSES = ("rejected the API key", "usually temporary", "will fail the same way")
 
@@ -382,12 +390,17 @@ def test_the_message_carries_the_reply_unchanged(rsps, waits, name):
     with pytest.raises(ValueError) as error:
         search()
 
-    message = str(error.value)
     status = reply["headers"].get("x-brd-status-code", reply["status"])
     code = reply["headers"].get("x-brd-error-code") or reply["headers"].get("x-brd-err-code")
     said = f"HTTP {status}: {own_words(reply)}" + (f" [{code}]" if code else "")
-    assert f"(Bright Data replied: {said})" in message
-    assert not any(guess in message for guess in OUR_GUESSES)
+    # The whole message is pinned: the reply unchanged, and no sentence of ours but these.
+    if name == RETRIED:
+        ours = ("failed after 2 tries", SEARCH_AGAIN)
+    else:
+        ours = ("failed and was not retried", SAME_REQUEST)
+    assert str(error.value) == (
+        f'Google search for "pizza" {ours[0]} (Bright Data replied: {said}). {ours[1]}'
+    )
 
 
 @pytest.mark.parametrize("name", [name for name in SEEN_LIVE if name != RETRIED])
@@ -424,7 +437,10 @@ def test_no_error_message_names_a_cause_itself(rsps, waits, name):
     with pytest.raises(ValueError) as error:
         search()
 
-    assert not any(guess in str(error.value) for guess in OUR_GUESSES)
+    message = str(error.value)
+    assert not any(guess in message for guess in OUR_GUESSES)
+    # After the reply in brackets comes exactly one of the three next steps.
+    assert message.rsplit("). ", 1)[1] in (SAME_REQUEST, SEARCH_AGAIN, FEWER)
 
 
 def test_the_real_status_decides_the_retry_not_the_outer_200(rsps, waits):
@@ -476,9 +492,78 @@ def test_two_different_reasons_are_both_shown(rsps, waits):
         search()
 
     assert (
-        "HTTP 407: Authentication failed You are not allowed to access our API via this IP."
+        "HTTP 407: Authentication failed | You are not allowed to access our API via this IP."
         " [client_10030]" in str(error.value)
     )
+
+
+@pytest.mark.parametrize(
+    "short, long",
+    [("Zone not found: serp", "Zone not found"), ("Zone not found", "Zone not found: serp")],
+)
+def test_a_reason_sent_twice_is_shown_once(rsps, waits, short, long):
+    rsps.add(
+        responses.POST,
+        REQUEST_URL,
+        status=200,
+        body="",
+        headers={"x-brd-status-code": "403", "x-brd-error": short, "x-brd-err-msg": long},
+    )
+
+    with pytest.raises(ValueError) as error:
+        search()
+
+    assert "(Bright Data replied: HTTP 403: Zone not found: serp)" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "reply, said",
+    [
+        ({"status": 401, "body": "", "headers": {}}, "HTTP 401 with an empty reply"),
+        ({"status": 403, "body": "", "headers": {}}, "HTTP 403 with an empty reply"),
+        (
+            {"status": 200, "body": "", "headers": {"x-brd-status-code": "403"}},
+            "HTTP 403 with an empty reply",
+        ),
+        (
+            {"status": 200, "body": "Quota used up", "headers": {"x-brd-error-code": "new_code"}},
+            "HTTP 200: Quota used up [new_code]",
+        ),
+    ],
+)
+def test_a_reply_with_no_reason_is_reported_as_it_is(rsps, waits, reply, said):
+    rsps.add(responses.POST, REQUEST_URL, **reply)
+    rsps.add(responses.POST, REQUEST_URL, **reply)
+    rsps.assert_all_requests_are_fired = False
+
+    with pytest.raises(ValueError) as error:
+        search()
+
+    message = str(error.value)
+    assert f"(Bright Data replied: {said})" in message
+    assert message.rsplit("). ", 1)[1] in (SAME_REQUEST, SEARCH_AGAIN)
+
+
+@pytest.mark.parametrize("header", ["\u00b2", "4000", "40", "abc", ""])
+def test_a_status_header_that_is_not_a_status_is_ignored(rsps, waits, header):
+    rsps.add(
+        responses.POST,
+        REQUEST_URL,
+        body=RESULTS,
+        status=200,
+        headers={"x-brd-status-code": header},
+    )
+
+    assert search() == RESULTS
+
+
+def test_the_captured_replies_hold_no_key_and_no_customer_id():
+    import re
+
+    text = (Path(__file__).resolve().parent.parent / "fixtures" / "serp-errors.json").read_text(
+        "utf-8"
+    )
+    assert not re.search(r"hl_[0-9a-f]{8}|Bearer|brd-customer|password", text)
 
 
 def test_a_very_long_reason_is_cut_and_marked(rsps, waits):

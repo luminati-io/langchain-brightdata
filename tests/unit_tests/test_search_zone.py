@@ -131,11 +131,13 @@ def test_refused_create_says_how_to_fix_it(rsps):
     with pytest.raises(ValueError) as error:
         BrightDataSERPAPIWrapper().get_search_results("bright data")
 
-    message = str(error.value)
-    assert 'zone "serp"' in message
-    assert "creating it failed" in message
-    assert "https://brightdata.com/cp/zones" in message
-    assert "403" in message
+    assert str(error.value) == (
+        'Bright Data did not find the search zone "serp", and creating it failed '
+        "(Bright Data replied: HTTP 403: Forbidden). Check the zone at "
+        "https://brightdata.com/cp/zones: if it is missing, create a SERP API zone named "
+        '"serp" there. Creating zones through the API is limited to keys with the Admin or '
+        "Ops role."
+    )
     assert paths(rsps) == ["/request", "/zone"]
 
 
@@ -148,7 +150,9 @@ def test_zone_that_never_answers_stops_with_a_clear_error(rsps, monkeypatch):
     with pytest.raises(ValueError) as error:
         BrightDataSERPAPIWrapper().get_search_results("bright data")
 
-    assert "not ready yet" in str(error.value)
+    # The reply is shown as sent: the zone was asked for, and is still "not found".
+    assert "(Bright Data replied: HTTP 200: Zone not found [client_10002])" in str(error.value)
+    assert "was created" not in str(error.value)
     assert paths(rsps) == ["/request", "/zone", "/request"]
 
 
@@ -180,8 +184,11 @@ def test_empty_replies_stop_at_the_deadline_with_the_reason(rsps, monkeypatch):
     with pytest.raises(ValueError) as error:
         BrightDataSERPAPIWrapper().get_search_results("bright data")
 
-    assert "not ready yet" in str(error.value)
-    assert "redirect location was rejected" in str(error.value)
+    assert str(error.value) == (
+        'The search zone "serp" did not return results within 0 seconds of the request to '
+        "create it (Bright Data replied: HTTP 200: redirect location was rejected). "
+        "Try the search again in a minute."
+    )
     assert paths(rsps) == ["/request", "/zone", "/request"]
 
 
@@ -196,7 +203,7 @@ def test_the_wait_is_bounded_by_the_clock(rsps, monkeypatch):
     created(rsps)
     rsps.add(responses.POST, REQUEST_URL, body='zone "serp" not found', status=400)
 
-    with pytest.raises(ValueError, match="not ready yet"):
+    with pytest.raises(ValueError, match="did not return results within"):
         BrightDataSERPAPIWrapper().get_search_results("bright data")
 
     polls = len([path for path in paths(rsps) if path == "/request"]) - 1
@@ -316,3 +323,54 @@ def test_the_search_itself_takes_no_zone():
 
     assert "zone" not in inspect.signature(BrightDataSERP._run).parameters
 
+
+def test_a_failed_create_with_an_empty_reply_says_so(rsps):
+    missing_400(rsps)
+    rsps.add(responses.POST, ZONE_URL, body="", status=500)
+
+    with pytest.raises(ValueError, match=r"\(Bright Data replied: HTTP 500 with an empty reply\)"):
+        BrightDataSERPAPIWrapper().get_search_results("bright data")
+
+
+@pytest.mark.parametrize("status", ["400", "404", "407", "429"])
+def test_a_new_zone_is_polled_through_error_statuses_that_carry_no_code(rsps, status):
+    # Not seen live, and not ruled out: without an error code this may be start-up noise.
+    missing_400(rsps)
+    created(rsps)
+    rsps.add(
+        responses.POST,
+        REQUEST_URL,
+        body="",
+        status=200,
+        headers={"x-brd-status-code": status},
+    )
+    found(rsps)
+
+    assert BrightDataSERPAPIWrapper().get_search_results("bright data") == RESULTS
+
+
+def test_a_new_zone_stops_at_an_answer_that_carries_an_error_code(rsps):
+    missing_400(rsps)
+    created(rsps)
+    rsps.add(
+        responses.POST,
+        REQUEST_URL,
+        body="",
+        status=200,
+        headers={
+            "x-brd-status-code": "400",
+            "x-brd-error": "the inputted country value (gl parameter) is not allowed",
+            "x-brd-error-code": "gs_invalid_gl",
+        },
+    )
+
+    with pytest.raises(ValueError) as error:
+        BrightDataSERPAPIWrapper().get_search_results("bright data")
+
+    message = str(error.value)
+    assert (
+        "HTTP 400: the inputted country value (gl parameter) is not allowed [gs_invalid_gl]"
+        in message
+    )
+    # Two searches were sent: the message must not say it was not retried.
+    assert "failed after 2 tries" in message
