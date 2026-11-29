@@ -133,7 +133,7 @@ def test_refused_create_says_how_to_fix_it(rsps):
 
     message = str(error.value)
     assert 'zone "serp"' in message
-    assert "could not be created" in message
+    assert "creating it failed" in message
     assert "https://brightdata.com/cp/zones" in message
     assert "403" in message
     assert paths(rsps) == ["/request", "/zone"]
@@ -209,7 +209,7 @@ def test_tool_gives_the_agent_the_fix_as_text(rsps):
 
     result = BrightDataSERP().invoke({"query": "bright data"})
 
-    assert "could not be created" in result
+    assert "creating it failed" in result
     assert "https://brightdata.com/cp/zones" in result
 
 
@@ -218,7 +218,7 @@ def test_other_errors_do_not_create_a_zone(rsps):
 
     result = BrightDataSERP().invoke({"query": "bright data"})
 
-    assert "(Bright Data said: HTTP 401: Invalid token)" in result
+    assert "(Bright Data replied: HTTP 401: Invalid token)" in result
     assert paths(rsps) == ["/request"]
 
 

@@ -65,13 +65,16 @@ def _real_status(response: requests.Response) -> int:
 
     Once a request passes the key check, Bright Data answers HTTP 200 and puts the real
     status in the x-brd-status-code header (seen live on 2026-11-29 for 400, 403 and 502).
+    An outer status that is itself an error always stands.
     """
     inner = response.headers.get("x-brd-status-code", "").strip()
-    return int(inner) if inner.isdigit() else response.status_code
+    if response.status_code < 400 and inner.isdigit():
+        return int(inner)
+    return response.status_code
 
 
 def _error_reason(response: requests.Response) -> str:
-    """Bright Data's own words about a failed request, unchanged, or "" when it sent none.
+    """The text Bright Data sent about a failed request, unchanged, or "" when it sent none.
 
     x-brd-error is the short sentence and x-brd-err-msg the long one, which usually repeats
     the short one and adds the fix. A bad key or a bad request has neither header: the
@@ -101,7 +104,7 @@ def _zone_missing(response: requests.Response) -> bool:
 def _error_detail(response: requests.Response) -> str:
     """What Bright Data said about an empty reply, for an error message."""
     reason = _error_reason(response)
-    return f" (Bright Data said: {reason})" if reason else " (empty reply)"
+    return f" (Bright Data replied: {reason})" if reason else " (empty reply)"
 
 
 def _search_failed(response: requests.Response) -> bool:
@@ -129,10 +132,10 @@ def _search_can_retry(response: requests.Response) -> bool:
 
 
 def _search_error(response: requests.Response, engine: str, query: str, tries: int) -> str:
-    """What failed, Bright Data's own words about it, and a next step.
+    """What failed, the reply Bright Data sent, and a next step.
 
-    The reason is always Bright Data's text, unchanged. This function never names a cause
-    itself, so it cannot contradict the API.
+    The reason is always the text of the reply, unchanged. This function never names a
+    cause itself, so it cannot contradict the API.
     """
     reason = _error_reason(response)
     code = _error_code(response)
@@ -150,7 +153,7 @@ def _search_error(response: requests.Response, engine: str, query: str, tries: i
     elif not _search_can_retry(response):
         next_step = (
             "A retry would send the same request. Check the API key, the zone and the "
-            "search settings against Bright Data's message."
+            "search settings against Bright Data's reply."
         )
     else:
         next_step = (
@@ -159,7 +162,7 @@ def _search_error(response: requests.Response, engine: str, query: str, tries: i
     attempts = "after 2 tries" if tries > 1 else "and was not retried"
     return (
         f'{engine.capitalize()} search for "{query}" failed {attempts} '
-        f"(Bright Data said: {said}). {next_step}"
+        f"(Bright Data replied: {said}). {next_step}"
     )
 
 
@@ -405,11 +408,14 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             # Bright Data goes on creating the zone after the client gives up.
             return
         if response.status_code not in (200, 201):
+            reply = response.text.strip()
+            if len(reply) > _SAID_LIMIT:
+                reply = reply[:_SAID_LIMIT] + "..."
             raise ValueError(
-                f'Bright Data search zone "{zone}" does not exist and could not be created '
-                f"(HTTP {response.status_code}: {response.text[:200]}). Create a SERP API zone "
-                f'named "{zone}" at https://brightdata.com/cp/zones, or use an API key with the '
-                "Admin or Ops role."
+                f'Bright Data did not find the search zone "{zone}", and creating it failed '
+                f"(Bright Data replied: HTTP {response.status_code}: {reply}). Create a SERP "
+                f'API zone named "{zone}" at https://brightdata.com/cp/zones. Creating a zone '
+                "through the API needs a key with the Admin or Ops role."
             )
 
 

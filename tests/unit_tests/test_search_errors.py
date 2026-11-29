@@ -14,9 +14,11 @@ the reason is Bright Data's own text, unchanged, wherever the API put it (a head
 or the body), and the message never names a cause itself. Once a request passes
 the key check, the API answers HTTP 200 and puts the real status in the
 x-brd-status-code header; SEEN_LIVE holds replies captured on 2026-11-29.
+The other replies in this file are built from Bright Data's documented texts.
 """
 
 import json
+from pathlib import Path
 
 import pytest
 import requests
@@ -347,100 +349,69 @@ def test_the_15_second_block_is_retried_even_when_sent_as_http_429(rsps, waits, 
     assert waits == [15]
 
 
-BROWSER_ZONE = "You are trying to use Scraping Browser zone as regular proxy."
-VALIDATION = json.dumps(
-    {
-        "error": "Request validation failed",
-        "error_code": "validation",
-        "details": [
-            {
-                "message": '"format" must be one of [json, raw]',
-                "path": ["format"],
-                "type": "any.only",
-                "context": {"valids": ["json", "raw"], "label": "format", "key": "format"},
-            }
-        ],
-    }
-)
+# name -> a reply the real API sent on 2026-11-29, unchanged (tests/fixtures/serp-errors.json)
+SEEN_LIVE = json.loads(
+    (Path(__file__).resolve().parent.parent / "fixtures" / "serp-errors.json").read_text("utf-8")
+)["replies"]
+# The one captured reply that is worth another try: its real status is 502.
+RETRIED = "search failed, real status 502"
 
-# name -> (a reply the real API sent on 2026-11-29, the exact text the message must carry)
-SEEN_LIVE = {
-    "fake key": (
-        {"status": 401, "body": "Invalid token", "headers": {}},
-        "HTTP 401: Invalid token",
-    ),
-    "no key sent": (
-        {"status": 401, "body": "User authentication is required", "headers": {}},
-        "HTTP 401: User authentication is required",
-    ),
-    "bad request, reason is JSON in the body": (
-        {"status": 400, "body": VALIDATION, "headers": {}},
-        f"HTTP 400: {VALIDATION}",
-    ),
-    "not a search page, real status 400": (
-        {
-            "status": 200,
-            "body": "This target URL isn't supported with SERP API, use the Web Unlocker "
-            "product for targeting this URL",
-            "headers": {
-                "x-brd-status-code": "400",
-                "x-brd-error": "This target URL isn't supported with SERP API, use the Web "
-                "Unlocker product for targeting this URL",
-                "x-brd-error-code": "wrong_api",
-            },
-        },
-        "HTTP 400: This target URL isn't supported with SERP API, use the Web Unlocker "
-        "product for targeting this URL [wrong_api]",
-    ),
-    "country not allowed, real status 400": (
-        {
-            "status": 200,
-            "body": "the inputted country value (gl parameter) is not allowed, please enter "
-            "a valid 2-letter country code",
-            "headers": {
-                "x-brd-status-code": "400",
-                "x-brd-error": "the inputted country value (gl parameter) is not allowed, "
-                "please enter a valid 2-letter country code",
-                "x-brd-error-code": "gs_invalid_gl",
-            },
-        },
-        "HTTP 400: the inputted country value (gl parameter) is not allowed, please enter a "
-        "valid 2-letter country code [gs_invalid_gl]",
-    ),
-    "zone of another product, real status 403": (
-        {
-            "status": 200,
-            "body": "",
-            "headers": {
-                "x-brd-status-code": "403",
-                "x-brd-error": BROWSER_ZONE,
-                "x-brd-err-msg": BROWSER_ZONE + " A browser should be used to access this zone.",
-                "x-brd-err-code": "client_10090",
-            },
-        },
-        f"HTTP 403: {BROWSER_ZONE} A browser should be used to access this zone. [client_10090]",
-    ),
-}
+
+def own_words(reply):
+    """The text of a reply, exactly as the API sent it: the longest header, else the body."""
+    headers = reply["headers"]
+    return headers.get("x-brd-err-msg") or headers.get("x-brd-error") or reply["body"]
+
 
 # Sentences that name a cause. The API's own text says what went wrong; ours must not.
 OUR_GUESSES = ("rejected the API key", "usually temporary", "will fail the same way")
 
 
+def test_the_captured_replies_are_the_ones_expected():
+    assert len(SEEN_LIVE) == 9
+    assert all(own_words(reply) for reply in SEEN_LIVE.values())
+
+
 @pytest.mark.parametrize("name", SEEN_LIVE)
-def test_the_message_carries_bright_datas_own_words_unchanged(rsps, waits, name):
-    reply, said = SEEN_LIVE[name]
+def test_the_message_carries_the_reply_unchanged(rsps, waits, name):
+    reply = SEEN_LIVE[name]
     rsps.add(responses.POST, REQUEST_URL, **reply)
+    if name == RETRIED:
+        rsps.add(responses.POST, REQUEST_URL, **reply)
 
     with pytest.raises(ValueError) as error:
         search()
 
     message = str(error.value)
-    assert f"(Bright Data said: {said})" in message
+    status = reply["headers"].get("x-brd-status-code", reply["status"])
+    code = reply["headers"].get("x-brd-error-code") or reply["headers"].get("x-brd-err-code")
+    said = f"HTTP {status}: {own_words(reply)}" + (f" [{code}]" if code else "")
+    assert f"(Bright Data replied: {said})" in message
     assert not any(guess in message for guess in OUR_GUESSES)
-    # A 4xx answer is final: one call, no 15-second wait.
-    assert "was not retried" in message
+
+
+@pytest.mark.parametrize("name", [name for name in SEEN_LIVE if name != RETRIED])
+def test_a_real_4xx_answer_is_final(rsps, waits, name):
+    rsps.add(responses.POST, REQUEST_URL, **SEEN_LIVE[name])
+
+    with pytest.raises(ValueError, match="was not retried"):
+        search()
+
     assert len(rsps.calls) == 1
     assert waits == []
+
+
+def test_an_outer_error_status_stands_whatever_the_header_says(rsps, waits):
+    rsps.add(
+        responses.POST,
+        REQUEST_URL,
+        status=401,
+        body="Invalid token",
+        headers={"x-brd-status-code": "200"},
+    )
+
+    with pytest.raises(ValueError, match="HTTP 401: Invalid token"):
+        search()
 
 
 @pytest.mark.parametrize("name", [*FAILURES, *NO_RETRY])
