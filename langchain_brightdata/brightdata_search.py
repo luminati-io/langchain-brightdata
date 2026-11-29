@@ -144,6 +144,10 @@ class BrightDataSERP(BaseTool):
         # schema as a whole arrives blank on some agent executors.
         if isinstance(tool_input, dict) and tool_input.get("zone") is not None:
             raise ToolException(ZONE_IN_CALL)
+        if isinstance(tool_input, dict) and tool_input.get("results_count") is not None:
+            # Still accepted, and it does nothing: say so instead of dropping it silently.
+            # The stack level points at the line that called invoke().
+            warn_results_count(stacklevel=5)
         return super()._to_args_and_kwargs(tool_input, *args, **kwargs)
 
     def _run(
