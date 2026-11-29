@@ -146,7 +146,8 @@ class BrightDataSERP(BaseTool):
             raise ToolException(ZONE_IN_CALL)
         if isinstance(tool_input, dict) and tool_input.get("results_count") is not None:
             # Still accepted, and it does nothing: say so instead of dropping it silently.
-            # The stack level points at the line that called invoke().
+            # For a direct invoke() the stack level points at the calling line. Through
+            # run(), async calls, batch or an agent it points at library code.
             warn_results_count(stacklevel=5)
         return super()._to_args_and_kwargs(tool_input, *args, **kwargs)
 
