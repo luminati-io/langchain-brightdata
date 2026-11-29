@@ -228,3 +228,35 @@ def test_a_custom_zone_name_is_the_one_created(rsps):
     BrightDataSERPAPIWrapper().get_search_results("bright data", zone="my_serp")
 
     assert json.loads(rsps.calls[1].request.body)["zone"]["name"] == "my_serp"
+
+
+def test_the_model_cannot_set_the_zone():
+    tool = BrightDataSERP()
+
+    assert "zone" not in tool.get_input_schema().model_fields
+    assert "zone" not in tool.tool_call_schema.model_json_schema()["properties"]
+
+
+def test_a_zone_in_the_call_is_refused_and_nothing_is_sent(rsps):
+    with pytest.raises(Exception, match="zone cannot be set in a search call"):
+        BrightDataSERP().invoke({"query": "bright data", "zone": "made_up"})
+
+    assert len(rsps.calls) == 0
+
+
+def test_the_zone_set_on_the_tool_is_the_one_used(rsps):
+    found(rsps)
+
+    BrightDataSERP(zone="my_serp").invoke({"query": "bright data"})
+
+    assert json.loads(rsps.calls[0].request.body)["zone"] == "my_serp"
+
+
+def test_only_the_zone_set_on_the_tool_is_ever_created(rsps):
+    missing_400(rsps, zone="my_serp")
+    created(rsps)
+    found(rsps)
+
+    BrightDataSERP(zone="my_serp").invoke({"query": "bright data"})
+
+    assert json.loads(rsps.calls[1].request.body)["zone"]["name"] == "my_serp"

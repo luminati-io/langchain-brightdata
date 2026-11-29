@@ -111,7 +111,6 @@ results = serp.invoke({
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `query` | str | required | Search query |
-| `zone` | str | `"serp"` | Bright Data zone name |
 | `search_engine` | str | `"google"` | Search engine (`google` or `bing`) |
 | `country` | str | `"us"` | Two-letter country code |
 | `language` | str | `"en"` | Two-letter language code |
@@ -305,37 +304,22 @@ profile = scraper.invoke({
 
 ### Zone Configuration
 
-Bright Data uses "zones" to manage different API configurations. You can set the zone at initialization or per-request.
+Bright Data uses "zones" to manage API configurations. Only `BrightDataSERP` needs one. It uses a zone named `serp`, and you do not have to create it: if the account does not have the zone yet, the first search creates it (this needs an API key with the Admin or Ops role, and the first search takes about a minute).
 
-#### Setting zone at initialization
+To use another zone, set it when creating the tool:
 
 ```python
 from langchain_brightdata import BrightDataSERP
 
-# SERP with custom zone
 serp = BrightDataSERP(
     bright_data_api_key="your-api-key",
     zone="my_serp_zone"
 )
 ```
 
-#### Setting zone per-request
+The zone cannot be set in a search call, so an AI model can never choose or create a zone. A call that passes `zone` is refused with an error that says to set it on the tool.
 
-```python
-# Override zone for a specific request
-results = serp.invoke({
-    "query": "AI news",
-    "zone": "different_zone"
-})
-```
-
-#### Default zones
-
-| Tool | Default Zone |
-|------|--------------|
-| `BrightDataSERP` | `serp` |
-
-> **Note:** Zone names must match the zones configured in your [Bright Data dashboard](https://brightdata.com/cp/zones).
+You can see your zones in the [Bright Data dashboard](https://brightdata.com/cp/zones).
 
 ---
 

@@ -10,14 +10,13 @@ BRIGHT_DATA_API_KEY to test-key for every test.
 The reply checks mirror PR-monster's fixtures/expect.yaml, so both repos agree
 on what a real reply looks like.
 
-Version note: on langchain-core 1.x (1.2.5 and later) `invoke` fills every
-argument the caller left out from the input schema's defaults, which overrides
-the tool's own fields (BrightDataSERP(zone="x") still sends "serp", and
-BrightDataSERP sends brd_json=1 although its parse_results field is False). On
-0.3.x it does not. That is a bug for a later PR, so nothing here depends on it:
-SERP sets parse_results=True on the tool itself (not per call, so it still
-works once parse_results leaves the call args), and every tool keeps its
-default zone. Both give the same request on either line.
+Version note: on langchain-core 1.x (1.2.5 and later) `invoke` with a dict
+fills every argument the caller left out from the input schema's defaults,
+which overrides the tool's own fields (BrightDataSERP sends brd_json=1 although
+its parse_results field is False). On 0.3.x it does not. That is a bug for a
+later PR, so nothing here depends on it: SERP sets parse_results=True on the
+tool itself (not per call, so it still works once parse_results leaves the call
+args). That gives the same request on either line.
 """
 
 import json

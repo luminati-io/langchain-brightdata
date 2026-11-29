@@ -4,7 +4,7 @@ from langchain_core.callbacks import (
     CallbackManagerForToolRun,
 )
 from langchain_core.tools import BaseTool, ToolException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ._utilities import BrightDataSERPAPIWrapper, warn_results_count
 
@@ -14,14 +14,17 @@ class BrightDataSERPInput(BaseModel):
 
     query: str = Field(description="Search query to perform with the SERP API")
 
-    zone: Optional[str] = Field(
-        default=None,
-        description="""Bright Data SERP API zone name.
-
-        This should match the zone name configured in your Bright Data account.
-        Default is "serp".
-        """
-    )
+    @model_validator(mode="before")
+    @classmethod
+    def _zone_is_set_on_the_tool(cls, data: Any) -> Any:
+        # A missing zone is created in the account, so its name is the developer's
+        # choice, made once on the tool. A search call, and so the model, cannot set it.
+        if isinstance(data, dict) and data.get("zone") is not None:
+            raise ValueError(
+                "zone cannot be set in a search call. Set it once when creating the tool: "
+                'BrightDataSERP(zone="your_zone").'
+            )
+        return data
 
     search_engine: Optional[str] = Field(
         default="google",
@@ -134,7 +137,6 @@ class BrightDataSERP(BaseTool):
     def _run(
         self,
         query: str,
-        zone: Optional[str] = None,
         search_engine: Optional[str] = "google",
         country: Optional[str] = None,
         language: Optional[str] = None,
@@ -145,7 +147,6 @@ class BrightDataSERP(BaseTool):
     ) -> Dict[str, Any]:
         """Execute a search query using the Bright Data SERP API."""
         try:
-            zone_to_use = zone if zone is not None else self.zone
             search_engine_to_use = search_engine if search_engine is not None else self.search_engine
             country_to_use = country if country is not None else self.country
             language_to_use = language if language is not None else self.language
@@ -155,7 +156,7 @@ class BrightDataSERP(BaseTool):
 
             results = self.api_wrapper.get_search_results(
                 query=query,
-                zone=zone_to_use,
+                zone=self.zone,
                 search_engine=search_engine_to_use,
                 country=country_to_use,
                 language=language_to_use,
