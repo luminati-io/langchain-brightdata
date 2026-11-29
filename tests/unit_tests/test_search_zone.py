@@ -218,7 +218,7 @@ def test_other_errors_do_not_create_a_zone(rsps):
 
     result = BrightDataSERP().invoke({"query": "bright data"})
 
-    assert "rejected the API key (HTTP 401)" in result
+    assert "(Bright Data said: HTTP 401: Invalid token)" in result
     assert paths(rsps) == ["/request"]
 
 

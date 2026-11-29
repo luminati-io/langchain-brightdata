@@ -38,6 +38,9 @@ FETCH_FIELDS = {"markdown": "markdown", "text": "html2text", "html": "page_html"
 FETCH_TIMEOUT = 45
 
 _ZONE_NOT_FOUND = re.compile(r'zone ".*" not found')
+# How much of Bright Data's own text an error message carries. The longest reply seen
+# (a request validation error) is about 250 characters.
+_SAID_LIMIT = 600
 
 
 def warn_results_count(stacklevel: int = 2) -> None:
@@ -57,10 +60,35 @@ def _error_code(response: requests.Response) -> str:
     return headers.get("x-brd-error-code") or headers.get("x-brd-err-code") or ""
 
 
+def _real_status(response: requests.Response) -> int:
+    """The status of the search itself.
+
+    Once a request passes the key check, Bright Data answers HTTP 200 and puts the real
+    status in the x-brd-status-code header (seen live on 2026-11-29 for 400, 403 and 502).
+    """
+    inner = response.headers.get("x-brd-status-code", "").strip()
+    return int(inner) if inner.isdigit() else response.status_code
+
+
 def _error_reason(response: requests.Response) -> str:
-    """Bright Data's own sentence about a failed request, or "" when it sent none."""
+    """Bright Data's own words about a failed request, unchanged, or "" when it sent none.
+
+    x-brd-error is the short sentence and x-brd-err-msg the long one, which usually repeats
+    the short one and adds the fix. A bad key or a bad request has neither header: the
+    reason is the body.
+    """
     headers = response.headers
-    return (headers.get("x-brd-error") or headers.get("x-brd-err-msg") or "")[:200]
+    short = (headers.get("x-brd-error") or "").strip()
+    long = (headers.get("x-brd-err-msg") or "").strip()
+    if short and long and short not in long:
+        said = f"{short} {long}"
+    else:
+        said = long or short
+    if not said and _real_status(response) >= 400:
+        said = response.text.strip()
+    if len(said) > _SAID_LIMIT:
+        said = said[:_SAID_LIMIT] + "..."
+    return said
 
 
 def _zone_missing(response: requests.Response) -> bool:
@@ -78,64 +106,55 @@ def _error_detail(response: requests.Response) -> str:
 
 def _search_failed(response: requests.Response) -> bool:
     """A failed search is often HTTP 200 with an empty body and the reason in a header."""
-    if response.status_code >= 400 or not response.text.strip():
+    if _real_status(response) >= 400 or not response.text.strip():
         return True
     return bool(_error_code(response) or _error_reason(response))
-
-
-def _search_can_retry(response: requests.Response) -> bool:
-    """False when the same request would fail the same way: bad key, bad request, rate limit."""
-    code = _error_code(response)
-    if code in _QUERY_BLOCKED_CODES:
-        return True
-    if 400 <= response.status_code < 500 or code.startswith("client_"):
-        return False
-    return code not in _RATE_LIMIT_CODES
 
 
 def _is_rate_limit(response: requests.Response) -> bool:
     code = _error_code(response)
     if code in _QUERY_BLOCKED_CODES:
         return False
-    return response.status_code == 429 or code in _RATE_LIMIT_CODES
+    return _real_status(response) == 429 or code in _RATE_LIMIT_CODES
+
+
+def _search_can_retry(response: requests.Response) -> bool:
+    """False when the same request would get the same answer: a 4xx status or a rate limit."""
+    code = _error_code(response)
+    if code in _QUERY_BLOCKED_CODES:
+        return True
+    if _is_rate_limit(response):
+        return False
+    return not (400 <= _real_status(response) < 500 or code.startswith("client_"))
 
 
 def _search_error(response: requests.Response, engine: str, query: str, tries: int) -> str:
-    """What failed, what Bright Data said, and what to do next."""
+    """What failed, Bright Data's own words about it, and a next step.
+
+    The reason is always Bright Data's text, unchanged. This function never names a cause
+    itself, so it cannot contradict the API.
+    """
     reason = _error_reason(response)
     code = _error_code(response)
-    status = response.status_code
     if len(query) > 100:
         query = query[:100] + "..."
-    if status in (401, 403) and not reason:
-        return (
-            f"Bright Data rejected the API key (HTTP {status}). "
-            "Check the BRIGHT_DATA_API_KEY value."
-        )
-    if reason and code:
-        said = f"{reason} [{code}]"
-    elif reason or code:
-        said = reason or code
-    elif response.text.strip():
-        said = f"HTTP {response.status_code}: {response.text.strip()[:200]}"
-    else:
-        said = f"HTTP {response.status_code} with an empty reply"
+    said = f"HTTP {_real_status(response)}"
+    if reason:
+        said += f": {reason}"
+    elif not code:
+        said += " with an empty reply"
+    if code:
+        said += f" [{code}]"
     if _is_rate_limit(response):
         next_step = "Send fewer searches per minute, then try again."
-    elif status in (401, 403):
-        next_step = (
-            f"Bright Data refused the request (HTTP {status}). Check the API key and that "
-            "the zone is active in the Bright Data account."
-        )
     elif not _search_can_retry(response):
         next_step = (
-            "The same search will fail the same way. Check the query and the search "
-            "settings, or the Bright Data account."
+            "A retry would send the same request. Check the API key, the zone and the "
+            "search settings against Bright Data's message."
         )
     else:
         next_step = (
-            f"This is usually temporary. Wait {SEARCH_RETRY_WAIT} seconds before searching "
-            "the same query again, or reword the query."
+            f"You can search again after {SEARCH_RETRY_WAIT} seconds, or reword the query."
         )
     attempts = "after 2 tries" if tries > 1 else "and was not retried"
     return (

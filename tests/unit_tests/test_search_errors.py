@@ -8,6 +8,12 @@ FAILURES is the answer key: every reply below was sent by the real API on
 2026-11-26, or is listed in Bright Data's error catalog
 (https://docs.brightdata.com/scraping-automation/serp-api/debugging).
 The clean replies further down are the controls: they must pass through untouched.
+
+Two rules hold for every error message (see the tests at the end of this file):
+the reason is Bright Data's own text, unchanged, wherever the API put it (a header
+or the body), and the message never names a cause itself. Once a request passes
+the key check, the API answers HTTP 200 and puts the real status in the
+x-brd-status-code header; SEEN_LIVE holds replies captured on 2026-11-29.
 """
 
 import json
@@ -59,9 +65,22 @@ FAILURES = {
         "headers": {"x-brd-err-msg": "reject element found"},
     },
     "challenge page (catalog)": {
-        "status": 502,
+        "status": 200,
         "body": "",
-        "headers": {"x-brd-error": "challenge page detected", "x-brd-error-code": "verifying"},
+        "headers": {
+            "x-brd-status-code": "502",
+            "x-brd-error": "challenge page detected",
+            "x-brd-error-code": "verifying",
+        },
+    },
+    "captcha, real status 502 (live 2026-11-29)": {
+        "status": 200,
+        "body": "",
+        "headers": {
+            "x-brd-status-code": "502",
+            "x-brd-error": "redirect location was rejected",
+            "x-brd-error-code": "captcha",
+        },
     },
     "empty reply with no reason": {"status": 200, "body": "", "headers": {}},
     "server error": {"status": 500, "body": "Internal Server Error", "headers": {}},
@@ -69,7 +88,7 @@ FAILURES = {
 
 # name -> (a failed search that would fail the same way again, the next step it must name)
 NO_RETRY = {
-    "bad key": ({"status": 401, "body": "Invalid token", "headers": {}}, "API key"),
+    "bad key": ({"status": 401, "body": "Invalid token", "headers": {}}, "Invalid token"),
     "throttled": (
         {
             "status": 429,
@@ -86,8 +105,8 @@ NO_RETRY = {
             "status": 429,
             "body": "",
             "headers": {
-                "x-brd-error": "Your account exceeded the allowed rate limits.",
-                "x-brd-error-code": "client_10110",
+                "x-brd-err-msg": "Your account exceeded the allowed rate limits.",
+                "x-brd-err-code": "client_10110",
             },
         },
         "fewer searches",
@@ -126,7 +145,7 @@ def test_a_failed_search_is_retried_once_then_raised_with_the_reason(rsps, waits
     assert 'Google search for "pizza" failed after 2 tries' in message
     reason = reply["headers"].get("x-brd-error") or reply["headers"].get("x-brd-err-msg")
     assert (reason or f"HTTP {reply['status']}") in message
-    assert "Wait 15 seconds" in message and "reword" in message
+    assert "search again after 15 seconds" in message and "reword" in message
     assert len(rsps.calls) == 2
     assert waits == [15]
 
@@ -211,7 +230,7 @@ def test_the_agent_sees_the_error_as_text_not_as_a_result(rsps, waits):
 
     assert shown.startswith('Google search for "pizza" failed after 2 tries')
     assert "redirect location was rejected" in shown
-    assert "Wait 15 seconds" in shown
+    assert "search again after 15 seconds" in shown
 
 
 def test_the_tool_offers_only_google_and_bing_to_the_model():
@@ -298,8 +317,8 @@ def test_a_new_zone_keeps_waiting_through_the_15_second_block(rsps, waits):
             "fewer searches",
         ),
         ({"status": 429, "body": "", "headers": {"x-brd-err-code": "sr_rate_limit"}}, "fewer"),
-        ({"status": 400, "body": "Invalid url", "headers": {}}, "will fail the same way"),
-        ({"status": 404, "body": "Not found", "headers": {}}, "will fail the same way"),
+        ({"status": 400, "body": "Invalid url", "headers": {}}, "A retry would send the same"),
+        ({"status": 404, "body": "Not found", "headers": {}}, "A retry would send the same"),
     ],
 )
 def test_rate_limits_and_bad_requests_are_not_retried(rsps, waits, reply, next_step):
@@ -328,22 +347,177 @@ def test_the_15_second_block_is_retried_even_when_sent_as_http_429(rsps, waits, 
     assert waits == [15]
 
 
-def test_a_403_shows_the_reason_bright_data_gave(rsps, waits):
-    rsps.add(
-        responses.POST,
-        REQUEST_URL,
-        status=403,
-        body="",
-        headers={"x-brd-error": "Zone is suspended", "x-brd-error-code": "client_10030"},
-    )
+BROWSER_ZONE = "You are trying to use Scraping Browser zone as regular proxy."
+VALIDATION = json.dumps(
+    {
+        "error": "Request validation failed",
+        "error_code": "validation",
+        "details": [
+            {
+                "message": '"format" must be one of [json, raw]',
+                "path": ["format"],
+                "type": "any.only",
+                "context": {"valids": ["json", "raw"], "label": "format", "key": "format"},
+            }
+        ],
+    }
+)
+
+# name -> (a reply the real API sent on 2026-11-29, the exact text the message must carry)
+SEEN_LIVE = {
+    "fake key": (
+        {"status": 401, "body": "Invalid token", "headers": {}},
+        "HTTP 401: Invalid token",
+    ),
+    "no key sent": (
+        {"status": 401, "body": "User authentication is required", "headers": {}},
+        "HTTP 401: User authentication is required",
+    ),
+    "bad request, reason is JSON in the body": (
+        {"status": 400, "body": VALIDATION, "headers": {}},
+        f"HTTP 400: {VALIDATION}",
+    ),
+    "not a search page, real status 400": (
+        {
+            "status": 200,
+            "body": "This target URL isn't supported with SERP API, use the Web Unlocker "
+            "product for targeting this URL",
+            "headers": {
+                "x-brd-status-code": "400",
+                "x-brd-error": "This target URL isn't supported with SERP API, use the Web "
+                "Unlocker product for targeting this URL",
+                "x-brd-error-code": "wrong_api",
+            },
+        },
+        "HTTP 400: This target URL isn't supported with SERP API, use the Web Unlocker "
+        "product for targeting this URL [wrong_api]",
+    ),
+    "country not allowed, real status 400": (
+        {
+            "status": 200,
+            "body": "the inputted country value (gl parameter) is not allowed, please enter "
+            "a valid 2-letter country code",
+            "headers": {
+                "x-brd-status-code": "400",
+                "x-brd-error": "the inputted country value (gl parameter) is not allowed, "
+                "please enter a valid 2-letter country code",
+                "x-brd-error-code": "gs_invalid_gl",
+            },
+        },
+        "HTTP 400: the inputted country value (gl parameter) is not allowed, please enter a "
+        "valid 2-letter country code [gs_invalid_gl]",
+    ),
+    "zone of another product, real status 403": (
+        {
+            "status": 200,
+            "body": "",
+            "headers": {
+                "x-brd-status-code": "403",
+                "x-brd-error": BROWSER_ZONE,
+                "x-brd-err-msg": BROWSER_ZONE + " A browser should be used to access this zone.",
+                "x-brd-err-code": "client_10090",
+            },
+        },
+        f"HTTP 403: {BROWSER_ZONE} A browser should be used to access this zone. [client_10090]",
+    ),
+}
+
+# Sentences that name a cause. The API's own text says what went wrong; ours must not.
+OUR_GUESSES = ("rejected the API key", "usually temporary", "will fail the same way")
+
+
+@pytest.mark.parametrize("name", SEEN_LIVE)
+def test_the_message_carries_bright_datas_own_words_unchanged(rsps, waits, name):
+    reply, said = SEEN_LIVE[name]
+    rsps.add(responses.POST, REQUEST_URL, **reply)
 
     with pytest.raises(ValueError) as error:
         search()
 
     message = str(error.value)
-    assert "Zone is suspended [client_10030]" in message
-    assert "rejected the API key" not in message
+    assert f"(Bright Data said: {said})" in message
+    assert not any(guess in message for guess in OUR_GUESSES)
+    # A 4xx answer is final: one call, no 15-second wait.
+    assert "was not retried" in message
     assert len(rsps.calls) == 1
+    assert waits == []
+
+
+@pytest.mark.parametrize("name", [*FAILURES, *NO_RETRY])
+def test_no_error_message_names_a_cause_itself(rsps, waits, name):
+    reply = FAILURES[name] if name in FAILURES else NO_RETRY[name][0]
+    rsps.add(responses.POST, REQUEST_URL, **reply)
+    if name in FAILURES:
+        rsps.add(responses.POST, REQUEST_URL, **reply)
+
+    with pytest.raises(ValueError) as error:
+        search()
+
+    assert not any(guess in str(error.value) for guess in OUR_GUESSES)
+
+
+def test_the_real_status_decides_the_retry_not_the_outer_200(rsps, waits):
+    # The outer status is 200 for both. Only the real 502 is worth another try.
+    rsps.add(responses.POST, REQUEST_URL, **FAILURES["captcha, real status 502 (live 2026-11-29)"])
+    rsps.add(responses.POST, REQUEST_URL, body=RESULTS, status=200)
+
+    assert search() == RESULTS
+    assert waits == [15]
+
+
+def test_a_rate_limit_sent_as_a_real_status_429_is_not_retried(rsps, waits):
+    rsps.add(responses.POST, REQUEST_URL, status=200, body="", headers={"x-brd-status-code": "429"})
+
+    with pytest.raises(ValueError, match="fewer searches"):
+        search()
+
+    assert len(rsps.calls) == 1
+
+
+def test_an_error_page_with_a_real_4xx_status_is_not_returned_as_results(rsps, waits):
+    rsps.add(
+        responses.POST,
+        REQUEST_URL,
+        status=200,
+        body="<html>Not Found</html>",
+        headers={"x-brd-status-code": "404"},
+    )
+
+    with pytest.raises(ValueError, match="HTTP 404: <html>Not Found</html>"):
+        search()
+
+
+def test_two_different_reasons_are_both_shown(rsps, waits):
+    rsps.add(
+        responses.POST,
+        REQUEST_URL,
+        status=200,
+        body="",
+        headers={
+            "x-brd-status-code": "407",
+            "x-brd-error": "Authentication failed",
+            "x-brd-err-msg": "You are not allowed to access our API via this IP.",
+            "x-brd-err-code": "client_10030",
+        },
+    )
+
+    with pytest.raises(ValueError) as error:
+        search()
+
+    assert (
+        "HTTP 407: Authentication failed You are not allowed to access our API via this IP."
+        " [client_10030]" in str(error.value)
+    )
+
+
+def test_a_very_long_reason_is_cut_and_marked(rsps, waits):
+    rsps.add(responses.POST, REQUEST_URL, status=400, body="x" * 5000)
+
+    with pytest.raises(ValueError) as error:
+        search()
+
+    assert "x" * 600 + "..." in str(error.value)
+    assert len(str(error.value)) < 1000
 
 
 def test_when_the_second_try_gets_no_reply_the_first_reason_is_kept(rsps, waits):
