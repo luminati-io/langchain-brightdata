@@ -563,6 +563,7 @@ class BrightDataWebScraperAPIWrapper(BrightDataAPIWrapper):
                 f"{BRIGHTDATA_API_URL}/datasets/v3/trigger",
                 params={"dataset_id": dataset_id, "include_errors": "true"},
                 json=[request_data],
-                headers=self._get_headers()
+                headers=self._get_headers(),
+                timeout=aiohttp.ClientTimeout(total=SCRAPER_TIMEOUT),
             ) as response:
                 return response

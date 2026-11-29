@@ -144,15 +144,29 @@ jobs:
           output: ${{ runner.temp }}/codeql
           upload: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'never' || 'always' }}
 
+      # "shell: bash" stops the step at the first failed command, also inside a pipe.
+      # No results file, an unreadable one, or one with no run means the scan did
+      # not report: that fails the job. It must never count as "no findings".
       - name: Fail on any finding
+        shell: bash
         env:
           RESULTS_DIR: ${{ runner.temp }}/codeql
         run: |
-          found=$(cat "$RESULTS_DIR"/*.sarif | jq -s '[.[].runs[].results[]] | length')
-          echo "CodeQL findings: $found"
+          shopt -s nullglob
+          files=("$RESULTS_DIR"/*.sarif)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No CodeQL results file in $RESULTS_DIR: the scan did not report."
+            exit 1
+          fi
+          runs=$(jq -s '[.[].runs[]] | length' "${files[@]}")
+          if [ "$runs" = "0" ]; then
+            echo "The CodeQL results hold no run: the scan did not report."
+            exit 1
+          fi
+          found=$(jq -s '[.[].runs[].results[]] | length' "${files[@]}")
+          echo "CodeQL runs: $runs, findings: $found"
           if [ "$found" != "0" ]; then
-            cat "$RESULTS_DIR"/*.sarif |
-              jq -r '.runs[].results[] | "\(.ruleId): \(.message.text) (\(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine))"'
+            jq -r '.runs[].results[] | "\(.ruleId): \(.message.text) (\(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine))"' "${files[@]}"
             exit 1
           fi
 
