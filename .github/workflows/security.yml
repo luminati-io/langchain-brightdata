@@ -1,0 +1,186 @@
+name: Security
+
+# Runs on every pull request, on every push to main, and once a week so a newly
+# published vulnerability is caught even when nobody opens a pull request.
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # A key or password anywhere in the history of the branch.
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install gitleaks, checked against its published checksum
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+
+      - name: Scan for secrets
+        run: |
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --verbose .
+
+  # A library this package depends on has a known vulnerability.
+  dependencies:
+    name: dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - name: Install pip-audit
+        run: python -m pip install pip-audit==2.10.1
+
+      - name: Audit dependencies
+        run: pip-audit .
+
+  # Risky patterns in the code that ships to users.
+  code:
+    name: code
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - name: Install bandit
+        run: python -m pip install bandit==1.9.4
+
+      - name: Scan the package
+        run: bandit -r langchain_brightdata
+
+  # Mistakes in the workflow files that could let someone take over a release.
+  workflows:
+    name: workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - name: Install zizmor
+        run: python -m pip install zizmor==1.33.1
+
+      - name: Scan the workflows
+        run: zizmor --offline .github/workflows
+
+  # GitHub's own scanner, for the Python code and for the workflow files.
+  # Any finding fails the job. Results also go to the Security tab, except on a
+  # pull request from a fork, which is not allowed to upload them.
+  codeql:
+    name: codeql (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, actions]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+
+      - name: Analyze
+        id: analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}
+          output: ${{ runner.temp }}/codeql
+          upload: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'never' || 'always' }}
+
+      - name: Fail on any finding
+        env:
+          RESULTS_DIR: ${{ runner.temp }}/codeql
+        run: |
+          found=$(cat "$RESULTS_DIR"/*.sarif | jq -s '[.[].runs[].results[]] | length')
+          echo "CodeQL findings: $found"
+          if [ "$found" != "0" ]; then
+            cat "$RESULTS_DIR"/*.sarif |
+              jq -r '.runs[].results[] | "\(.ruleId): \(.message.text) (\(.locations[0].physicalLocation.artifactLocation.uri):\(.locations[0].physicalLocation.region.startLine))"'
+            exit 1
+          fi
+
+  # The one security check a branch rule requires. It fails unless every job
+  # above succeeded, so a failed, cancelled or skipped job cannot pass as green.
+  security-ok:
+    name: security-ok
+    needs: [secrets, dependencies, code, workflows, codeql]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check job results
+        env:
+          SECRETS_RESULT: ${{ needs.secrets.result }}
+          DEPENDENCIES_RESULT: ${{ needs.dependencies.result }}
+          CODE_RESULT: ${{ needs.code.result }}
+          WORKFLOWS_RESULT: ${{ needs.workflows.result }}
+          CODEQL_RESULT: ${{ needs.codeql.result }}
+        run: |
+          echo "secrets: $SECRETS_RESULT"
+          echo "dependencies: $DEPENDENCIES_RESULT"
+          echo "code: $CODE_RESULT"
+          echo "workflows: $WORKFLOWS_RESULT"
+          echo "codeql: $CODEQL_RESULT"
+          if [ "$SECRETS_RESULT" != "success" ] || [ "$DEPENDENCIES_RESULT" != "success" ] ||
+            [ "$CODE_RESULT" != "success" ] || [ "$WORKFLOWS_RESULT" != "success" ] ||
+            [ "$CODEQL_RESULT" != "success" ]; then
+            echo "Not every security job succeeded."
+            exit 1
+          fi
