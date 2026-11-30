@@ -47,7 +47,7 @@ class BrightDataWebFetch(BaseTool):
 
         .. code-block:: python
 
-            tool = BrightDataWebFetch(timeout=60)
+            tool = BrightDataWebFetch(timeout=180)
     """
 
     name: str = "brightdata_web_fetch"
@@ -62,8 +62,13 @@ class BrightDataWebFetch(BaseTool):
 
     format: PageFormat = "markdown"
 
-    timeout: float = Field(default=FETCH_TIMEOUT, gt=0)
-    """Seconds to wait for one page, in all. Set it when creating the tool."""
+    timeout: float = Field(default=FETCH_TIMEOUT, gt=0, allow_inf_nan=False)
+    """Seconds to wait for one page, in all. Set it when creating the tool.
+
+    No request is sent after this limit; one that is already on its way can end a moment
+    later. Bright Data answers "still working" only after about a minute, so a limit
+    under 75 seconds leaves no time to follow a slow page.
+    """
 
     api_wrapper: BrightDataWebFetchAPIWrapper = Field(default_factory=BrightDataWebFetchAPIWrapper)
 

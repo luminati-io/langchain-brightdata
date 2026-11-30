@@ -148,8 +148,10 @@ Could not read https://example.com (Bright Data replied: HTTP 401: Invalid crede
 Most pages come back in a few seconds. A slow page is waited for up to 120 seconds; then the error carries Bright Data's last reply. To change the limit, set it when creating the tool:
 
 ```python
-fetch = BrightDataWebFetch(timeout=60)
+fetch = BrightDataWebFetch(timeout=180)
 ```
+
+Bright Data answers "still working" only after about a minute, so a limit under 75 seconds leaves no time to follow a slow page. No request is sent after the limit; one that is already on its way can end a moment later.
 
 #### Parameters
 

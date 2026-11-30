@@ -62,6 +62,13 @@ def rsps():
         yield mock
 
 
+@pytest.fixture
+def loose():
+    """For a run that can end before every prepared reply is used."""
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as mock:
+        yield mock
+
+
 def still_running(rsps, headers=None):
     """The real 202 body. Its Retry-After (10 when captured) is left out unless a test sets it."""
     rsps.add(responses.POST, SCRAPE, body=STILL_RUNNING, status=202, headers=headers)
@@ -281,18 +288,30 @@ def test_follow_up_requests_that_never_reply_end_at_the_limit(rsps, clock):
 
 @pytest.mark.parametrize(
     "body",
-    ['{"message": "still running"}', '{"snapshot_id": ""}', '{"snapshot_id": 7}', "[]", "wait"],
+    [
+        '{"message": "still running"}',
+        '{"snapshot_id": ""}',
+        '{"snapshot_id": 7}',
+        "[]",
+        "wait",
+        # An id is used in the address of the next requests, so only a plain one is followed.
+        '{"snapshot_id": "../../zone?x=1#"}',
+        '{"snapshot_id": ".."}',
+        '{"snapshot_id": "sd_abc/cancel"}',
+        '{"snapshot_id": "sd abc"}',
+    ],
 )
-def test_still_running_with_no_snapshot_id_cannot_be_followed(rsps, clock, body):
+def test_still_running_with_no_usable_snapshot_id_cannot_be_followed(rsps, clock, body):
     rsps.add(responses.POST, SCRAPE, body=body, status=202)
 
     result = BrightDataWebFetch().invoke({"url": PAGE})
 
     assert result == (
-        f"Could not read {PAGE}: Bright Data is still reading the page and gave no snapshot id "
-        f"to ask again with (Bright Data replied: HTTP 202: {body})."
+        f"Could not read {PAGE}: the reply holds no snapshot id to ask again with "
+        f"(Bright Data replied: HTTP 202: {body})."
     )
     assert clock.slept == []
+    assert len(rsps.calls) == 1
 
 
 def test_no_first_reply_says_only_that(rsps, clock):
@@ -312,23 +331,89 @@ def test_a_long_reply_is_cut_in_the_message(rsps, clock):
     assert len(result) < 800
 
 
-def test_the_snapshot_id_cannot_change_the_address_asked(rsps, clock):
-    rsps.add(responses.POST, SCRAPE, json={"snapshot_id": "../../zone?x=1#"}, status=202)
-    quoted = f"{API}/progress/..%2F..%2Fzone%3Fx%3D1%23"
-    rsps.add(responses.GET, quoted, body="Snapshot does not exist", status=404)
-
-    BrightDataWebFetch().invoke({"url": PAGE})
-
-    assert rsps.calls[-1].request.url == quoted
-
-
-@pytest.mark.parametrize("timeout", [0, -1])
-def test_the_limit_must_be_more_than_zero(timeout):
+@pytest.mark.parametrize("timeout", [0, -1, float("inf"), float("nan")])
+def test_the_limit_must_be_a_number_of_seconds_above_zero(timeout):
+    # Without this, a limit of infinity would wait for ever.
     with pytest.raises(ValueError):
         BrightDataWebFetch(timeout=timeout)
-    with pytest.raises(ValueError, match="timeout must be more than 0"):
+    with pytest.raises(ValueError, match="timeout must be a number of seconds above 0"):
         BrightDataWebFetchAPIWrapper().fetch_page(PAGE, timeout=timeout)
 
 
-def test_the_model_cannot_set_the_limit():
-    assert "timeout" not in BrightDataWebFetch().get_input_schema().model_fields
+class SlowClock(Clock):
+    """A clock on which every request takes `seconds`, however short its own limit is."""
+
+    def __init__(self, rsps, seconds):
+        super().__init__()
+        self.sent_with_time_left = []
+
+        def took(request):
+            if "/scrape" not in request.url:
+                self.sent_with_time_left.append(self.deadline - self.now)
+            self.now += seconds
+            return request
+
+        self.took = took
+
+
+@pytest.mark.parametrize("limit", [5, 12, 30, 61.5, 120])
+@pytest.mark.parametrize("request_takes", [0.4, 1, 3.7])
+def test_no_request_is_sent_and_no_wait_starts_after_the_limit(
+    loose, monkeypatch, limit, request_takes
+):
+    rsps = loose
+    clock = SlowClock(rsps, request_takes)
+    monkeypatch.setattr(_utilities, "time", clock)
+    clock.deadline = clock.now + limit
+    real_send = requests.Session.send
+
+    def send(self, request, **kwargs):
+        return real_send(self, clock.took(request), **kwargs)
+
+    monkeypatch.setattr(requests.Session, "send", send)
+    still_running(rsps)
+    said(rsps, PROGRESS, "progress ready")
+    said(rsps, SNAPSHOT, "snapshot running")
+
+    result = BrightDataWebFetch(timeout=limit).invoke({"url": PAGE})
+
+    assert f"within {limit:g} seconds" in result
+    assert all(seconds > 0 for seconds in clock.sent_with_time_left)
+    assert all(timeout > 0 for timeout in timeouts(rsps))
+    # Only a request that was already on its way can pass the limit.
+    assert clock.now - clock.deadline <= request_takes
+
+
+@pytest.mark.parametrize("status", ["Ready", "READY", " ready "])
+def test_the_status_is_read_whatever_its_case(rsps, clock, status):
+    still_running(rsps)
+    rsps.add(responses.GET, PROGRESS, json={"status": status, "snapshot_id": "sd_example"})
+    page_is_ready(rsps)
+
+    assert BrightDataWebFetch().invoke({"url": PAGE}) == MARKDOWN
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        requests.exceptions.ConnectionError("connection reset"),
+        requests.exceptions.ChunkedEncodingError("cut off"),
+        requests.exceptions.ReadTimeout("no reply"),
+    ],
+)
+def test_a_broken_connection_while_following_does_not_lose_the_page(rsps, clock, error):
+    still_running(rsps)
+    rsps.add(responses.GET, PROGRESS, body=error)
+    said(rsps, PROGRESS, "progress ready")
+    rsps.add(responses.GET, SNAPSHOT, body=error)
+    said(rsps, PROGRESS, "progress ready")
+    page_is_ready(rsps)
+
+    assert BrightDataWebFetch().invoke({"url": PAGE}) == MARKDOWN
+
+
+@pytest.mark.parametrize(
+    "seconds, written", [(120.0, "120"), (2.5, "2.5"), (70, "70"), (1234567.0, "1234567")]
+)
+def test_seconds_are_written_in_full(seconds, written):
+    assert _utilities._seconds(seconds) == written
