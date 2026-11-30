@@ -140,6 +140,12 @@ content = fetch.invoke({"url": "https://example.com", "format": "text"})
 
 A page that cannot be read comes back as an error that names the URL and the reason, never as page content.
 
+Most pages come back in a few seconds. A slow page is waited for up to 120 seconds; then the error carries Bright Data's last reply. To change the limit, set it when creating the tool:
+
+```python
+fetch = BrightDataWebFetch(timeout=60)
+```
+
 #### Parameters
 
 | Parameter | Type | Default | Description |
