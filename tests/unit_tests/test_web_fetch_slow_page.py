@@ -254,7 +254,7 @@ def test_an_error_while_following_carries_bright_datas_status_and_text(rsps, clo
     result = BrightDataWebFetch().invoke({"url": PAGE})
 
     assert result == (
-        f"Could not read {PAGE}: Bright Data answered HTTP 404: Snapshot does not exist"
+        f"Could not read {PAGE} (Bright Data replied: HTTP 404: Snapshot does not exist)."
     )
 
 
