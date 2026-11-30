@@ -88,8 +88,8 @@ def test_every_refusal_has_the_same_shape(rsps, status):
 
 
 def test_a_refusal_with_no_text_says_so(rsps):
-    assert read(rsps, "", 502, "text/plain") == (
-        f"Could not read {PAGE} (Bright Data replied: HTTP 502 with an empty reply)."
+    assert read(rsps, "", 503, "text/plain") == (
+        f"Could not read {PAGE} (Bright Data replied: HTTP 503 with an empty reply)."
     )
 
 
