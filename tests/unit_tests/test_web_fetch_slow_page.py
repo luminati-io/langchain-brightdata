@@ -4,11 +4,11 @@ The API holds a request for about a minute. Then it answers 202 and goes on read
 page. The tool used to give up after 45 seconds, before that answer could arrive, and it
 dropped the 202 with a guess ("likely blocked or very slow") about a page that was fine.
 
-The /progress and /snapshot replies come from tests/fixtures/fetch-snapshot.json, captured
-live on 2026-11-30. Two replies could not be captured and are written from Bright Data's
-docs: the 202 of the first request (STILL_RUNNING), and a progress reply with the status
-"failed" or "canceled".
-https://docs.brightdata.com/api-reference/scrapers/synchronous-requests
+The replies come from tests/fixtures/fetch-snapshot.json, captured live on 2026-11-30:
+the 202 of the first request, and the /progress and /snapshot replies that follow it.
+One reply could not be captured and is written from Bright Data's docs: a progress reply
+with the status "failed" or "canceled".
+https://docs.brightdata.com/api-reference/scrapers/management-apis/monitor-progress
 """
 
 import json
@@ -30,14 +30,7 @@ MARKDOWN = "This domain is for use in documentation examples without needing per
 SAID = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "fetch-snapshot.json").read_text("utf-8")
 )
-STILL_RUNNING = {
-    "snapshot_id": "sd_example",
-    "message": (
-        "Your request is still in progress and cannot be retrieved in this call. Use the "
-        "provided Snapshot ID to track progress via the Monitor Snapshot endpoint and "
-        "download it once ready via the Download Snapshot endpoint."
-    ),
-}
+STILL_RUNNING = SAID["scrape still running"]["body"]
 RUNNING = SAID["progress running"]["body"]
 
 
@@ -70,7 +63,8 @@ def rsps():
 
 
 def still_running(rsps, headers=None):
-    rsps.add(responses.POST, SCRAPE, json=STILL_RUNNING, status=202, headers=headers)
+    """The real 202 body. Its Retry-After (10 when captured) is left out unless a test sets it."""
+    rsps.add(responses.POST, SCRAPE, body=STILL_RUNNING, status=202, headers=headers)
 
 
 def said(rsps, url, name):
@@ -200,8 +194,7 @@ def test_a_limit_shorter_than_the_first_wait_says_what_was_last_replied(rsps, cl
     result = BrightDataWebFetch(timeout=1).invoke({"url": PAGE})
 
     assert result == (
-        f"Could not read {PAGE} within 1 seconds "
-        f"(Bright Data replied: HTTP 202: {json.dumps(STILL_RUNNING)})."
+        f"Could not read {PAGE} within 1 seconds (Bright Data replied: HTTP 202: {STILL_RUNNING})."
     )
     assert asked(rsps) == ["/scrape"]
 
@@ -282,7 +275,7 @@ def test_follow_up_requests_that_never_reply_end_at_the_limit(rsps, clock):
 
     assert result == (
         f"Could not read {PAGE} within 120 seconds "
-        f"(Bright Data replied: HTTP 202: {json.dumps(STILL_RUNNING)})."
+        f"(Bright Data replied: HTTP 202: {STILL_RUNNING})."
     )
 
 

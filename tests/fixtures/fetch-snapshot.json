@@ -1,5 +1,12 @@
 {
-  "_note": "Replies from the Bright Data Fetch API (dataset gd_m6gjtfmeh43we6cqc) captured on 2026-11-30 through POST /datasets/v3/trigger and then GET /datasets/v3/progress/{id} and GET /datasets/v3/snapshot/{id}. Bodies are as sent; only the snapshot id is replaced by sd_example.",
+  "_note": "Replies from the Bright Data Fetch API (dataset gd_m6gjtfmeh43we6cqc) captured on 2026-11-30. \"scrape still running\" is the 202 that POST /datasets/v3/scrape sent after 61 seconds. The others came through POST /datasets/v3/trigger and then GET /datasets/v3/progress/{id} and GET /datasets/v3/snapshot/{id}. Bodies are as sent; only the snapshot id is replaced by sd_example.",
+  "scrape still running": {
+    "status": 202,
+    "headers": {
+      "retry-after": "10"
+    },
+    "body": "{\"snapshot_id\":\"sd_example\",\"message\":\"Your request is still in progress and cannot be retrieved in this call. Use the provided Snapshot ID to track progress via the Monitor Snapshot endpoint and download it once ready via the Download Snapshot endpoint. More information on https://docs.brightdata.com/api-reference/web-scraper-api/management-apis/monitor-progress\"}"
+  },
   "snapshot starting": {
     "status": 202,
     "headers": {

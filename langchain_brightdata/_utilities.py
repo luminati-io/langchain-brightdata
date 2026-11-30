@@ -45,7 +45,7 @@ FETCH_TIMEOUT = 120
 # One follow-up request. It never gets more than the time that is left.
 FETCH_POLL_REPLY = 30
 # Between follow-up requests the reply's own Retry-After is used (seen live on 2026-11-30:
-# 1 from /progress, 30 from /snapshot). FETCH_POLL when it names none, FETCH_POLL_MAX at most.
+# 10 from the 202 of /scrape, 1 or 5 from /progress, 30 from /snapshot). FETCH_POLL when it names none, FETCH_POLL_MAX at most.
 FETCH_POLL = 2
 FETCH_POLL_MAX = 10
 # Bright Data's docs spell it "canceled"; its JS SDK checks "cancelled".
@@ -315,10 +315,11 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
                 )
             time.sleep(wait)
             try:
+                left = _fetch_request_timeout(deadline)
                 progress = requests.get(
                     f"{BRIGHTDATA_API_URL}/datasets/v3/progress/{snapshot}",
                     headers=self._get_headers(),
-                    timeout=_fetch_request_timeout(deadline),
+                    timeout=left,
                 )
                 if progress.status_code >= 400:
                     return progress
@@ -331,11 +332,12 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
                     )
                 if status != "ready":
                     continue
+                left = _fetch_request_timeout(deadline)
                 page = requests.get(
                     f"{BRIGHTDATA_API_URL}/datasets/v3/snapshot/{snapshot}",
                     params={"format": "json"},
                     headers=self._get_headers(),
-                    timeout=_fetch_request_timeout(deadline),
+                    timeout=left,
                 )
                 if page.status_code != 202:
                     return page
