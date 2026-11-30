@@ -50,6 +50,8 @@ FETCH_POLL = 2
 FETCH_POLL_MAX = 10
 # Bright Data's docs spell it "canceled"; its JS SDK checks "cancelled".
 _FETCH_ENDED = ("failed", "canceled", "cancelled")
+# A snapshot id goes into the address of the follow-up requests, so only plain ids are used.
+_SNAPSHOT_ID = re.compile(r"[A-Za-z0-9_-]+")
 
 _ZONE_NOT_FOUND = re.compile(r'zone ".*" not found')
 # How much of Bright Data's own text an error message carries. The longest reply seen
@@ -232,8 +234,8 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
         """
         if format not in FETCH_FIELDS:
             raise ValueError(f'format must be one of {", ".join(FETCH_FIELDS)}, not "{format}"')
-        if not timeout > 0:
-            raise ValueError(f"timeout must be more than 0 seconds, not {timeout}")
+        if not 0 < timeout < float("inf"):
+            raise ValueError(f"timeout must be a number of seconds above 0, not {timeout}")
         deadline = time.monotonic() + timeout
         first_reply = min(FETCH_FIRST_REPLY, timeout)
         try:
@@ -250,7 +252,8 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
             )
         except requests.exceptions.Timeout:
             raise ValueError(
-                f"Could not read {url}: Bright Data sent no reply in {first_reply:g} seconds."
+                f"Could not read {url}: Bright Data sent no reply in "
+                f"{_seconds(first_reply)} seconds."
             ) from None
         if response.status_code == 202:
             response = self._follow_snapshot(url, response, deadline, timeout)
@@ -294,32 +297,45 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
         That is the ready snapshot, or an error reply; fetch_page reads both the same way
         as a first reply. Raises ValueError when Bright Data ends the request, or when
         `deadline` passes: the message then carries the last reply Bright Data sent.
+
+        No request is sent, and no wait is started, once `deadline` has passed. A request
+        that is already on its way gets the time that is left; `requests` applies that to
+        each read, so such a request can end a moment after the deadline.
         """
         try:
-            snapshot_id = still_running.json().get("snapshot_id")
+            snapshot = still_running.json().get("snapshot_id")
         except (ValueError, AttributeError):
-            snapshot_id = None
-        if not snapshot_id or not isinstance(snapshot_id, str):
+            snapshot = None
+        if not isinstance(snapshot, str) or not _SNAPSHOT_ID.fullmatch(snapshot):
             raise ValueError(
-                f"Could not read {url}: Bright Data is still reading the page and gave no "
-                f"snapshot id to ask again with (Bright Data replied: {_fetch_said(still_running)})."
+                f"Could not read {url}: the reply holds no snapshot id to ask again with "
+                f"(Bright Data replied: {_fetch_said(still_running)})."
             )
-        snapshot = urllib.parse.quote(snapshot_id, safe="")
         last = still_running
+
+        def left() -> float:
+            """Seconds for the next request. Raises when the limit has passed."""
+            seconds = deadline - time.monotonic()
+            if seconds <= 0:
+                raise ValueError(
+                    f"Could not read {url} within {_seconds(timeout)} seconds "
+                    f"(Bright Data replied: {_fetch_said(last)})."
+                )
+            return min(FETCH_POLL_REPLY, seconds)
+
         while True:
             wait = _fetch_wait(last)
             if deadline - time.monotonic() <= wait:
-                raise ValueError(
-                    f"Could not read {url} within {timeout:g} seconds "
-                    f"(Bright Data replied: {_fetch_said(last)})."
-                )
+                # Raises: there is no time for the wait and a request after it.
+                deadline = time.monotonic()
+                left()
             time.sleep(wait)
             try:
-                left = _fetch_request_timeout(deadline)
+                reply_in = left()
                 progress = requests.get(
                     f"{BRIGHTDATA_API_URL}/datasets/v3/progress/{snapshot}",
                     headers=self._get_headers(),
-                    timeout=left,
+                    timeout=reply_in,
                 )
                 if progress.status_code >= 400:
                     return progress
@@ -332,18 +348,19 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
                     )
                 if status != "ready":
                     continue
-                left = _fetch_request_timeout(deadline)
+                reply_in = left()
                 page = requests.get(
                     f"{BRIGHTDATA_API_URL}/datasets/v3/snapshot/{snapshot}",
                     params={"format": "json"},
                     headers=self._get_headers(),
-                    timeout=left,
+                    timeout=reply_in,
                 )
                 if page.status_code != 202:
                     return page
                 last = page
-            except requests.exceptions.Timeout:
-                # This one request got no reply. The deadline check above ends the wait.
+            except requests.exceptions.RequestException:
+                # This one request got no reply, or the connection broke. The page may
+                # still arrive, so the wait goes on until the limit.
                 continue
 
 
@@ -357,12 +374,17 @@ def _fetch_said(response: requests.Response) -> str:
     return f"HTTP {response.status_code}: {said}"
 
 
+def _seconds(seconds: float) -> str:
+    """120.0 -> "120", 2.5 -> "2.5", and never 1.2e+06."""
+    return f"{seconds:.10g}"
+
+
 def _fetch_status(response: requests.Response) -> str:
     try:
         status = response.json().get("status")
     except (ValueError, AttributeError):
         return ""
-    return status if isinstance(status, str) else ""
+    return status.strip().lower() if isinstance(status, str) else ""
 
 
 def _fetch_wait(response: requests.Response) -> float:
@@ -374,10 +396,6 @@ def _fetch_wait(response: requests.Response) -> float:
     if not 0 < wait < float("inf"):
         return FETCH_POLL
     return min(wait, FETCH_POLL_MAX)
-
-
-def _fetch_request_timeout(deadline: float) -> float:
-    return max(0.1, min(FETCH_POLL_REPLY, deadline - time.monotonic()))
 
 
 class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
