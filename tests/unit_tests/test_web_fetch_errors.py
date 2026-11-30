@@ -72,12 +72,15 @@ def test_nothing_is_added_about_the_cause(rsps, name):
 
 
 def test_the_validation_reason_is_not_cut_off(rsps):
-    # It sits past the first 200 characters, where the reply used to be cut.
+    # The captured reply, with a longer URL: the reason then sits past the first 200
+    # characters, where the reply used to be cut.
     reply = SAID["ftp url"]
+    long_url = "ftp://example.com/" + "a" * 150
+    body = reply["body"].replace("ftp://example.com/file", long_url)
     reason = "This field must be a valid url"
-    assert reply["body"].index(reason) > 150
+    assert body.index(reason) > 200
 
-    assert reason in read(rsps, reply["body"], reply["status"])
+    assert reason in read(rsps, body, reply["status"])
 
 
 @pytest.mark.parametrize("status", [401, 403, 429, 500, 503])
@@ -106,7 +109,14 @@ def test_a_very_long_reply_is_cut_at_600_characters(rsps):
         ({"error_code": "dead_page"}, "(dead_page)"),
         ({"error": "The page failed", "error_code": ""}, "The page failed"),
         ({"error": None, "error_code": "timeout"}, "(timeout)"),
-        ({"error": "e" * 700, "error_code": "c"}, "e" * 600 + "... (c)"),
+        # Shown whole: the reason often comes after the URL, which can be long.
+        (
+            {"error": "e" * 700 + " not supported", "error_code": "c"},
+            "e" * 700 + " not supported (c)",
+        ),
+        # Not text: written as JSON, as it came, not as Python.
+        ({"error": {"message": "boom", "ok": False}}, '{"message": "boom", "ok": false}'),
+        ({"error_code": 0, "error": "x"}, "x"),
     ],
 )
 def test_a_failed_page_shows_only_what_the_reply_holds(rsps, record, said):
@@ -122,13 +132,37 @@ def test_a_reply_with_no_page_is_shown_as_it_came(rsps, body):
     )
 
 
-def test_a_page_with_no_content_is_shown_as_it_came(rsps):
-    body = json.dumps([{"markdown": "", "html2text": "  ", "page_html": "", "url": PAGE}])
+@pytest.mark.parametrize(
+    "format, missing",
+    [
+        ("markdown", "markdown or text"),
+        ("text", "text or markdown"),
+        ("html", "html, markdown or text"),
+    ],
+)
+def test_a_page_with_none_of_the_formats_names_the_ones_missing(rsps, format, missing):
+    # Captured on 2026-11-30 for https://httpbingo.org/status/200: page_html holds an empty
+    # page, the other two are empty.
+    record = {"markdown": "", "html2text": "", "page_html": "", "url": PAGE}
+    body = json.dumps([record])
+    rsps.add(responses.POST, SCRAPE, body=body)
 
-    assert read(rsps, body) == (
-        f"Could not read {PAGE}: the reply holds a page with no content "
+    result = BrightDataWebFetch().invoke({"url": PAGE, "format": format})
+
+    assert result == (
+        f"Could not read {PAGE}: the reply holds no {missing} "
         f"(Bright Data replied: HTTP 200: {body})."
     )
+
+
+@pytest.mark.parametrize("name", ["fetch-errors.json", "fetch-snapshot.json"])
+def test_the_fetch_fixtures_are_scrubbed(name):
+    import re
+
+    text = (Path(__file__).parents[1] / "fixtures" / name).read_text("utf-8")
+    for secret in ("bearer", "authorization", "lum-customer", "<key>"):
+        assert secret not in text.lower(), f"{name} contains {secret!r}"
+    assert re.search(r"hl_[0-9a-f]{8}", text) is None
 
 
 def test_a_page_error_is_never_returned_as_page_content(rsps):
