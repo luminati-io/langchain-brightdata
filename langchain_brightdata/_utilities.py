@@ -1,4 +1,5 @@
 """Utility for Bright Data API interactions."""
+import json
 import re
 import time
 import urllib.parse
@@ -272,20 +273,20 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
                 f"Could not read {url}: the reply holds no page "
                 f"(Bright Data replied: {_fetch_said(response)})."
             )
+        # A page error is shown whole: Bright Data's reason often ends after the URL.
         error, code = record.get("error"), record.get("error_code")
         if error or code:
-            said = " ".join(
-                [_cut(str(error))] * bool(error) + [f"({_cut(str(code))})"] * bool(code)
-            )
+            said = " ".join([_as_sent(error)] * bool(error) + [f"({_as_sent(code)})"] * bool(code))
             raise ValueError(f"Could not read {url}: {said}")
 
         # A page can lack one format (for example markdown); fall back to the readable ones.
-        for name in [format] + [other for other in ("markdown", "text") if other != format]:
+        tried = [format] + [other for other in ("markdown", "text") if other != format]
+        for name in tried:
             content = record.get(FETCH_FIELDS[name])
             if isinstance(content, str) and content.strip():
                 return content
         raise ValueError(
-            f"Could not read {url}: the reply holds a page with no content "
+            f"Could not read {url}: the reply holds no {', '.join(tried[:-1])} or {tried[-1]} "
             f"(Bright Data replied: {_fetch_said(response)})."
         )
 
@@ -363,6 +364,13 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
                 # This one request got no reply, or the connection broke. The page may
                 # still arrive, so the wait goes on until the limit.
                 continue
+
+
+def _as_sent(value: Any) -> str:
+    """A value from a JSON reply, written as JSON when it is not text."""
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, ensure_ascii=False)
 
 
 def _cut(said: str) -> str:
