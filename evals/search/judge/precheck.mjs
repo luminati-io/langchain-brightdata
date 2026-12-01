@@ -46,7 +46,9 @@ export function shownSite(display) {
   const d = String(display || '').trim().replace(/^https?:\/\//i, '').split(/[\s/›>]/)[0].toLowerCase().replace(/^www\./, '');
   return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? d : null;
 }
-const sameSite = (a, b) => a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`);
+// Bing glues words onto the shown site ("tripadvisor.deTranslate this result"), so a shown name that
+// starts with the link's site is the same site.
+const sameSite = (a, b) => a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`) || a.startsWith(b);
 
 // The list that holds the results of the type asked, or null.
 export function mainList(json, type) {

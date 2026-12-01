@@ -58,6 +58,8 @@ QUERY_BLOCK = 70
 # The most requests one call of the tool sends: the search, and one more try.
 POSTS_PER_RUN = 2
 MAX_POSTS = 100
+# Times the eval goes back for the runs a case is owed after the judge failed one.
+MORE_ROUNDS = 2
 
 JUDGE_SCRIPT = HERE / "judge" / "judge_runs.mjs"
 # Seconds the judge may take, in all, before the eval stops waiting.
@@ -246,14 +248,18 @@ def run_case(
     trials: Optional[int],
     posts_left: int,
     done: Optional[Callable[[Dict[str, Any]], None]] = None,
+    before: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
     """Make the runs of one case, one at a time, until its result is decided. A run that
-    `posts_left` has no room for is not made."""
+    `posts_left` has no room for is not made. `before` holds the runs the case already
+    has (the judge may have failed one of them): only the runs still owed are made, and
+    only those are returned."""
     case_trials = case.get("trials", 1)
     trials = case_trials if trials is None or case["outcome"] != grading.RESULTS else trials
     need = min(case.get("need", 1), trials)
-    runs: List[Dict[str, Any]] = []
-    for number in range(trials):
+    runs: List[Dict[str, Any]] = list(before or [])
+    made_now: List[Dict[str, Any]] = []
+    for number in range(len(runs), trials):
         if grading.case_decided(runs, need, trials):
             break
         run = trial_run(case, number, trials, need)
@@ -266,9 +272,10 @@ def run_case(
             if any(grading.search_failed(entry) for entry in made["http"]):
                 _FAILED_AT[run["query"].lower()] = time.monotonic()
         runs.append(made)
+        made_now.append(made)
         if done is not None:
             done(made)
-    return runs
+    return made_now
 
 
 def scrub(text: str, key: str) -> str:
@@ -344,7 +351,7 @@ def judge_items(made: List[Dict[str, Any]], folder: Optional[Path]) -> List[Dict
     """The runs a judge is asked about, by the run's number."""
     items = []
     for number, run in enumerate(made):
-        if grading.needs_judge(run):
+        if "judge" not in run and grading.needs_judge(run):  # a run is judged once
             file = run.get("output_file")
             items.append(
                 {
@@ -362,7 +369,7 @@ def judge_items(made: List[Dict[str, Any]], folder: Optional[Path]) -> List[Dict
 def apply_judge(made: List[Dict[str, Any]], verdicts: Dict[str, Dict[str, Any]]) -> None:
     """Give every run the judge was asked about its final status."""
     for number, run in enumerate(made):
-        if grading.needs_judge(run):
+        if "judge" not in run and grading.needs_judge(run):
             answer = verdicts.get(str(number))
             answer = answer if isinstance(answer, dict) else None
             run["rule_status"], run["judge"] = run["status"], answer
@@ -532,7 +539,26 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     judge_used = JUDGE is not None and not args.no_judge and args.out is not None
     if judge_used:
+        for run in kept:  # --regrade: what an earlier judge said is asked again
+            run.pop("judge", None)
         apply_judge(kept, JUDGE(judge_items(kept, args.out), args.out) or {})
+        # A case stops as soon as the rules have the passes it needs. When the judge then
+        # fails one of those runs, the case is owed the runs it did not make.
+        for _ in range(MORE_ROUNDS if key else 0):
+            added = 0
+            requests.post = _recording_post
+            try:
+                for case in load_cases(args.only):
+                    mine = [run for run in kept if run["case"] == case["id"]]
+                    if not mine or grading.case_status(mine) != grading.NOT_CHECKED:
+                        continue
+                    posts_left = args.max_posts - sum(len(run["http"]) for run in kept)
+                    added += len(run_case(case, key, args.trials, posts_left, done, mine))
+            finally:
+                requests.post = _post
+            if not added:
+                break
+            apply_judge(kept, JUDGE(judge_items(kept, args.out), args.out) or {})
     for run in kept:  # the replies are in files; results.json does not carry them
         run.pop("output", None)
         for entry in run["http"]:
