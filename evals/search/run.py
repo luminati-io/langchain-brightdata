@@ -398,7 +398,7 @@ def report(
         f"{summary['cases_passed']} of {summary['search_cases']} search cases passed."
     )
     if not summary["threshold"]:
-        score += " The threshold is not set yet: it will be set from three observe runs."
+        score += " No threshold applies to this run."
     lines = [
         f"## BrightDataSERP eval: {summary['verdict']}",
         "",

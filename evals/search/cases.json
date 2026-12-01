@@ -1,8 +1,11 @@
 {
   "tool": "BrightDataSERP",
-  "threshold": 0.0,
-  "threshold_note": "Not set yet. It will be set from three observe runs.",
-  "known_fails": {},
+  "threshold": 0.73,
+  "threshold_note": "19 of 26. Three observe runs on 2026-12-01 scored 81%, 77% and 85% (21, 20 and 22 cases), with no tool fault. The bar sits one case under the lowest.",
+  "known_fails": {
+    "bing_de": "Bing does not follow the country reliably: asked for Germany, it answered from the US or Japan in all three observe runs. The request is the documented one.",
+    "tool_bing_de": "The same Bing country limit, with the country set on the tool."
+  },
   "cases": [
     {"id": "google_web_fact", "mode": "invoke", "queries": ["who wrote on the origin of species", "what is the capital of australia", "who painted the mona lisa"], "input": {}, "settings": {}, "expect": {"engine": "google", "country": "us", "language": "en", "type": null, "device": null, "parse": true}, "min_results": 5, "expect_text": ["darwin", "canberra", "leonardo"], "trials": 3, "need": 2},
     {"id": "google_web_product", "mode": "invoke", "queries": ["sony wh-1000xm5 headphones review", "dyson v15 vacuum cleaner", "kindle paperwhite e-reader"], "input": {}, "settings": {}, "expect": {"engine": "google", "country": "us", "language": "en", "type": null, "device": null, "parse": true}, "min_results": 5, "trials": 3, "need": 2},

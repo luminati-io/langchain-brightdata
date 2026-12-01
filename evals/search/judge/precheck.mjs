@@ -10,7 +10,7 @@ export const RESULT_LISTS = { web: ['organic'], isch: ['images'], shop: ['shoppi
 export const KIND_NAMES = { web: 'normal web search', isch: 'image search', shop: 'shopping search', nws: 'news search', jobs: 'jobs search' };
 // Engines whose reply follows the language asked. Bing ignores it (a known limit of the service), so its
 // language label is not checked here; the locale judge still reports what it sees.
-const LANGUAGE_FOLLOWED = ['google'];
+export const LANGUAGE_FOLLOWED = ['google'];
 const STOP = new Set('a an and are at best by de do for from how i in is la le of on or que the to what who with'.split(' '));
 
 export function normalizeInput(item) {

@@ -12,7 +12,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { precheck, normalizeInput, mainList, hostOf, isEngineLink, shownSite, contentWords, words, KIND_NAMES } from './precheck.mjs';
+import { precheck, normalizeInput, LANGUAGE_FOLLOWED, mainList, hostOf, isEngineLink, shownSite, contentWords, words, KIND_NAMES } from './precheck.mjs';
 
 export const MODEL = 'claude-opus-5-5'; // a full id, not an alias: a new model must be measured before it judges
 const MAX_ATTEMPTS = 3, MAX_CALL_RETRIES = 2, CALL_PAUSE_MS = 5000;
@@ -371,6 +371,16 @@ export function overall(pre, dimensions) {
   return { verdict: 'pass', reason: `Every check that ran passed: precheck, ${ran.map(([k]) => k).join(', ')}.`, stage: null };
 }
 
+// Bing does not follow the language asked (Bright Data's side, and the tool's description says so). There a
+// locale fail that is about the language alone is kept as a note and does not fail the reply. The country still counts.
+export function settleLocale(engine, dimensions) {
+  const l = dimensions.locale;
+  if (l && l.verdict === 'fail' && l.mismatch === 'language' && !LANGUAGE_FOLLOWED.includes(engine)) {
+    dimensions.locale = { ...l, verdict: 'pass', noted: l.reason, reason: `Language not followed, which ${engine} does not promise: ${l.reason}` };
+  }
+  return dimensions;
+}
+
 // The whole check of one reply. `only` limits the judges (for measuring one of them); `skipPrecheck` is for measuring too.
 export async function judge(item, { only = null, skipPrecheck = false, ...opts } = {}) {
   const reply = typeof item.reply === 'string' ? item.reply : '';
@@ -383,6 +393,7 @@ export async function judge(item, { only = null, skipPrecheck = false, ...opts }
       dimensions[dim] = dims.includes(dim) ? await judgeDimension(dim, view, opts) : { verdict: 'not_run', reason: factsSkip };
     }
   }
+  settleLocale(normalizeInput(item).engine, dimensions);
   const sum = (k) => Object.values(dimensions).reduce((n, v) => n + (v[k] || 0), 0);
   return { ...overall(pre, dimensions), precheck: pre, dimensions, model: MODEL, calls: sum('calls'), cost_usd: Math.round(sum('cost_usd') * 1e4) / 1e4 };
 }

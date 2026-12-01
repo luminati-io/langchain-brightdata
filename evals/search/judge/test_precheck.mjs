@@ -3,7 +3,7 @@
 // Exit code 1 when a test is wrong.
 //   node evals/search/judge/test_precheck.mjs
 import { precheck } from './precheck.mjs';
-import { validate, validateReason, asksTheQuestion, readStream, overall, plan, judge } from './judge.mjs';
+import { validate, validateReason, asksTheQuestion, readStream, overall, plan, judge, settleLocale } from './judge.mjs';
 
 const organic = (n = 6, change = (r) => r) => Array.from({ length: n }, (_, i) => change({
   title: `Cheap train tickets and times, page ${i + 1}`, link: `https://www.site${i + 1}.com/trains`, display_link: `https://www.site${i + 1}.com › trains`,
@@ -171,6 +171,14 @@ pre.push(
   ['a web search labelled "news" fails', 'not a "text" one', pc(page({ search_type: 'news' }))],
   ['an image search with a few images of one page passes', null, at(imagesPage(40, 6), 'isch')],
   ['an image search that is mostly one image fails', 'repeated', at(imagesPage(40, 30), 'isch')],
+);
+
+// Seen on GitHub (2026-12-01): Bing cases failed only for the interface language, which Bing does not follow.
+const loc = (mismatch) => ({ locale: { verdict: 'fail', mismatch, reason: 'The interface text is English.' } });
+other.push(
+  ['bing: a language-only locale fail does not fail the reply', settleLocale('bing', loc('language')).locale.verdict === 'pass'],
+  ['bing: a country locale fail still fails', settleLocale('bing', loc('country')).locale.verdict === 'fail' && settleLocale('bing', loc('both')).locale.verdict === 'fail'],
+  ['google: a language locale fail still fails', settleLocale('google', loc('language')).locale.verdict === 'fail'],
 );
 
 let bad = 0;

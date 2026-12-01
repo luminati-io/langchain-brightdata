@@ -259,7 +259,7 @@ def test_a_request_for_an_input_that_must_be_refused_is_the_tools_fault():
 
 def test_a_refusal_that_does_not_name_the_problem_is_the_tools_fault():
     assert status(refusal("Something went wrong.")) == OURS
-    assert status(refusal('device_type is wrong.')) == OURS
+    assert status(refusal("device_type is wrong.")) == OURS
     assert status(refusal("")) == OURS
 
 
@@ -528,14 +528,27 @@ def test_one_tool_fault_fails_the_eval():
     assert summary["tool_faults"] == 1
 
 
-def test_a_failed_case_fails_the_eval_unless_it_is_a_known_fail():
+def test_a_search_case_the_service_failed_lowers_the_score_and_the_score_decides():
+    # The service fails at a rate, so one missed search case does not fail the eval by
+    # itself. The threshold does.
     runs = done("a", PASS, PASS) + done("shop", SERVICE, SERVICE)
 
-    assert decide(runs)["verdict"] == "fail"
-    assert decide(runs)["failed"] == ["shop"]
-    known = decide(runs, {"shop": "captcha half the time"})
-    assert known["verdict"] == "pass"
-    assert known["score"] == 0.5
+    over = decide(runs, threshold=0.5)
+    assert over["verdict"] == "pass"
+    assert over["failed"] == ["shop"] and "shop" in over["why"]
+    assert over["score"] == 0.5
+    under = decide(runs, threshold=0.6)
+    assert under["verdict"] == "fail" and "under the 60%" in under["why"]
+    known = decide(runs, {"shop": "captcha half the time"}, threshold=0.5)
+    assert known["verdict"] == "pass" and known["failed"] == []
+
+
+def test_a_tool_check_that_fails_fails_the_eval_whatever_the_score():
+    check = done("tablet", SERVICE, outcome="refused", trials=1, need=1)
+    summary = decide(done("a", PASS, PASS) + check, threshold=0.5)
+
+    assert summary["score"] == 1.0
+    assert summary["verdict"] == "fail" and "tablet" in summary["why"]
 
 
 def test_a_known_fail_that_passes_is_reported():
@@ -714,7 +727,7 @@ def test_the_report_leads_with_the_score_and_the_tool_faults():
     text = runner.report(runs, decide(runs, {"shop": "captcha"}), {"shop": "captcha"})
 
     assert text.startswith("## BrightDataSERP eval: fail\n\n**Score 67%** (needs 0%): 2 of 3")
-    assert "The threshold is not set yet" in text
+    assert "No threshold applies to this run" in text
     assert "**Tool faults: 1** (must be 0)." in text
     assert "No judge: every run was graded by code only." in text
     assert "| shop | 0 of 2 | captcha |" in text

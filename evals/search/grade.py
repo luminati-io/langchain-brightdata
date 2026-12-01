@@ -543,8 +543,11 @@ def decide(
 
     The score is the share of search cases that passed, known fails counted as not
     passed. Cases that expect a refusal or an error check the tool only, so they are not
-    in the score. A score under `threshold` fails the eval, so the known fails list
-    cannot grow quietly."""
+    in the score: one of them failing fails the eval. A search case that fails on the
+    service's side (a captcha, a slow Bing, a wrong country) lowers the score and does
+    not fail the eval by itself, because the service fails at a rate: three runs on one
+    day lost 4 to 6 of 26 cases, not always the same ones. A score under `threshold`
+    fails the eval, so neither those misses nor the known fails list can grow quietly."""
     known = set(known_fails)
     count = {name: 0 for name in STATUSES}
     by_case: Dict[str, List[Dict[str, Any]]] = {}
@@ -574,6 +577,11 @@ def decide(
         case["case"] for case in cases if case["status"] == NOT_CHECKED and not case["known_fail"]
     ]
     search_cases = [case for case in cases if case["search"]]
+    below_checks = [
+        case["case"]
+        for case in cases
+        if case["status"] == FAIL and not case["known_fail"] and not case["search"]
+    ]
     cases_passed = sum(1 for case in search_cases if case["status"] == PASS)
     score = cases_passed / len(search_cases) if search_cases else 0.0
     made_runs = len(results) - count[NOT_CHECKED]
@@ -582,10 +590,10 @@ def decide(
         verdict, why = VERDICT_FAIL, f"{count[OURS]} run(s) where the tool is at fault"
     elif not made_runs:
         verdict, why = VERDICT_NOT_CHECKED, "no run was made"
-    elif below:
+    elif below_checks:
         verdict, why = (
             VERDICT_FAIL,
-            f"{len(below)} case(s) failed, none of them the tool's fault: " + ", ".join(below),
+            f"{len(below_checks)} tool check(s) failed: " + ", ".join(below_checks),
         )
     elif still_open:
         verdict, why = (
@@ -596,6 +604,12 @@ def decide(
         verdict, why = (
             VERDICT_FAIL,
             f"the score is {score:.1%}, under the {threshold:.0%} it needs",
+        )
+    elif below:
+        verdict, why = (
+            VERDICT_PASS,
+            f"no run where the tool is at fault, and the score is {score:.1%}. "
+            f"{len(below)} case(s) failed on the service's side: " + ", ".join(below),
         )
     else:
         verdict, why = (
