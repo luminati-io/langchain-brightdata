@@ -262,7 +262,7 @@ def test_engine_names_are_not_case_sensitive(rsps, waits, engine):
 @pytest.mark.parametrize(
     "failure, words",
     [
-        (requests.exceptions.ReadTimeout("slow"), "no reply from Bright Data in 60 seconds"),
+        (requests.exceptions.ReadTimeout("slow"), "no reply from Bright Data in 120 seconds"),
         (requests.exceptions.ConnectionError("dns"), "Could not reach Bright Data"),
     ],
 )
