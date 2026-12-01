@@ -527,7 +527,12 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             "url": url,
             "format": "raw",
         }
-        
+        # Bing takes the country from where the request comes from, more than from "cc".
+        # Measured 2026-12-01: with "cc" alone 2 of 20 searches came from the asked
+        # country, with the API's own "country" field 24 of 30. Google follows "gl".
+        if engine == "bing" and country:
+            request_params["country"] = country
+
         request_params = {k: v for k, v in request_params.items() if v is not None}
 
         response = self._send_search(request_params)

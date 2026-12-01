@@ -49,6 +49,25 @@ def test_bing_gets_its_own_names_for_country_and_language(rsps):
     assert sent_params(rsps) == ["q=pizza", "cc=de", "setLang=fr", "brd_json=1"]
 
 
+def test_bing_also_asks_bright_data_for_a_proxy_in_that_country(rsps):
+    # https://docs.brightdata.com/api-reference/rest-api/serp/scrape-serp: "country:
+    # Two-letter ISO 3166-1 country code for proxy location".
+    search(search_engine="bing", country="de")
+
+    assert json.loads(rsps.calls[0].request.body) == {
+        "zone": "serp",
+        "url": "https://www.bing.com/search?q=pizza&cc=de&setLang=en&brd_json=1",
+        "format": "raw",
+        "country": "de",
+    }
+
+
+def test_google_keeps_the_country_in_the_address_only(rsps):
+    search(search_engine="google", country="de")
+
+    assert "country" not in json.loads(rsps.calls[0].request.body)
+
+
 @pytest.mark.parametrize(
     "search_type, sent",
     [
