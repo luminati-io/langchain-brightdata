@@ -72,9 +72,9 @@ class BrightDataSERPInput(BaseModel):
     
     language: Optional[str] = Field(
         default=None,
-        description="""Two-letter language code for the search results.
+        description="""Language code for the search results.
         
-        Examples: "en", "es", "fr", "de", etc.
+        Examples: "en", "es", "fr", "de", "pt-BR".
         
         Default is "en", unless the tool was created with another.
         Google only in practice: Bing answers in the language of the country.
@@ -126,7 +126,7 @@ class BrightDataSERP(BaseTool):
     description: str = (
         "Perform search engine queries with geo-targeting and customization options. "
         "Useful for finding information on the web from specific countries or languages. "
-        "Returns search engine results, which can be filtered by type (web, news, images, shopping). "
+        "Returns search engine results. On Google they can be limited to images, shopping, news or jobs. "
         "Input should be a search query along with optional parameters."
     )
 

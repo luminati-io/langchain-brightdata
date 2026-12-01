@@ -2,12 +2,12 @@
   "tools": {
     "BrightDataSERP": {
       "name": "brightdata_serp",
-      "description": "Perform search engine queries with geo-targeting and customization options. Useful for finding information on the web from specific countries or languages. Returns search engine results, which can be filtered by type (web, news, images, shopping). Input should be a search query along with optional parameters.",
+      "description": "Perform search engine queries with geo-targeting and customization options. Useful for finding information on the web from specific countries or languages. Returns search engine results. On Google they can be limited to images, shopping, news or jobs. Input should be a search query along with optional parameters.",
       "args": {
         "query": "Search query to perform with the SERP API",
         "search_engine": "Search engine to use for the query: \"google\" or \"bing\".\n\n        Default is \"google\", unless the tool was created with another.\n        ",
         "country": "Two-letter country code for localized search results.\n        \n        Examples: \"us\", \"gb\", \"de\", \"jp\", etc.\n        \n        Default is \"us\", unless the tool was created with another.\n        On Bing the country is followed most of the time, not always.\n        ",
-        "language": "Two-letter language code for the search results.\n        \n        Examples: \"en\", \"es\", \"fr\", \"de\", etc.\n        \n        Default is \"en\", unless the tool was created with another.\n        Google only in practice: Bing answers in the language of the country.\n        ",
+        "language": "Language code for the search results.\n        \n        Examples: \"en\", \"es\", \"fr\", \"de\", \"pt-BR\".\n        \n        Default is \"en\", unless the tool was created with another.\n        Google only in practice: Bing answers in the language of the country.\n        ",
         "search_type": "Type of search to perform. Google only: Bing has no search types.\n\n        Options include:\n        - None (default): Regular web search\n        - \"isch\": Images search\n        - \"shop\": Shopping search\n        - \"nws\": News search\n        - \"jobs\": Jobs search\n        ",
         "device_type": "Device type to simulate for the search.\n        \n        Options include:\n        - None (default): Desktop device\n        - \"mobile\": Generic mobile device\n        - \"ios\": iOS device (iPhone)\n        - \"android\": Android device\n        ",
         "parse_results": "Whether to return parsed JSON results.\n        \n        Default is True, which returns structured JSON.\n        Set to False to get raw HTML response.\n        "
