@@ -187,14 +187,57 @@ def test_desktop_is_the_same_as_no_device(rsps):
     assert "brd_mobile" not in sent(rsps)["url"]
 
 
-def test_a_setting_cannot_add_parameters_of_its_own(rsps):
+@pytest.mark.parametrize("engine", ["google", "bing"])
+@pytest.mark.parametrize(
+    "setting, value, said",
+    [
+        ("country", "us&num=100", "country must be a two-letter country code"),
+        ("country", "germany", "country must be a two-letter country code"),
+        ("language", "en&brd_mobile=1", "language must be a language code"),
+        ("language", "english language", "language must be a language code"),
+    ],
+)
+def test_a_country_or_language_that_is_not_a_code_is_refused(rsps, engine, setting, value, said):
+    shown = BrightDataSERP().invoke({"query": "pizza", "search_engine": engine, setting: value})
+
+    assert len(rsps.calls) == 0
+    assert said in shown and f'Got "{value}".' in shown
+
+
+@pytest.mark.parametrize("language", ["en", "he", "pt-BR", "zh-CN", "fil"])
+def test_real_language_codes_are_sent(rsps, language):
     rsps.add(responses.POST, REQUEST_URL, body=RESULTS, status=200)
 
-    BrightDataSERP().invoke(
-        {"query": "pizza", "country": "us&num=100", "language": "en&x=1", "search_type": "a&b=1"}
+    BrightDataSERP().invoke({"query": "pizza", "language": language})
+
+    assert f"hl={language}" in sent(rsps)["url"]
+
+
+@pytest.mark.parametrize("search_type", ["news", "images", "vid", "a&b=1"])
+def test_a_search_type_the_tool_does_not_offer_is_refused(rsps, search_type):
+    # Sent as it was, "news" cost two paid calls and 144 seconds before it failed.
+    shown = BrightDataSERP().invoke({"query": "pizza", "search_type": search_type})
+
+    assert len(rsps.calls) == 0
+    assert shown == (
+        'search_type must be "isch" (images), "shop" (shopping), "nws" (news) or "jobs", '
+        f'or empty for a web search. Got "{search_type}".'
     )
 
-    assert sent(rsps)["url"] == (
-        "https://www.google.com/search?q=pizza&gl=us%26num%3D100&hl=en%26x%3D1"
-        "&brd_json=1&tbm=a%26b%3D1"
+
+def test_the_error_keeps_the_reason_of_the_first_try(rsps, waits):
+    # Seen live: a captcha, then the second try met the block that the captcha set.
+    rsps.add(
+        responses.POST,
+        REQUEST_URL,
+        body="",
+        status=502,
+        headers={"x-brd-err-code": "captcha", "x-brd-error": "redirect location was rejected"},
     )
+    rsps.add(responses.POST, REQUEST_URL, **blocked(60))
+
+    shown = BrightDataSERP().invoke({"query": "pizza"})
+
+    assert "redirect location was rejected" in shown
+    assert "and to the second try:" in shown and "minimum of 60 seconds" in shown
+    assert "search again after 60 seconds" in shown
