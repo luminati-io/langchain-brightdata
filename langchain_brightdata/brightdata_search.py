@@ -65,7 +65,8 @@ class BrightDataSERPInput(BaseModel):
         
         Examples: "us", "gb", "de", "jp", etc.
         
-        Default is "us".
+        Default is "us", unless the tool was created with another.
+        On Bing the country is followed most of the time, not always.
         """
     )
     
@@ -75,7 +76,8 @@ class BrightDataSERPInput(BaseModel):
         
         Examples: "en", "es", "fr", "de", etc.
         
-        Default is "en".
+        Default is "en", unless the tool was created with another.
+        Google only in practice: Bing answers in the language of the country.
         """
     )
     
