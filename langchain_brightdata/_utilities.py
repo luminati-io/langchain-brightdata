@@ -25,6 +25,20 @@ SCRAPER_TIMEOUT = 120
 
 # Only these two return structured results (measured 2026-11-26, 10 runs per engine).
 SEARCH_ENGINES = ("google", "bing")
+# The query parameters below are the ones in Bright Data's SERP API documentation
+# (read 2026-12-01):
+# https://docs.brightdata.com/scraping-automation/serp-api/query-parameters/google
+# https://docs.brightdata.com/scraping-automation/serp-api/query-parameters/bing
+# Engine -> its names for the country and the language.
+_SEARCH_LOCALE = {"google": ("gl", "hl"), "bing": ("cc", "setLang")}
+# Google only: Bing has no parameter for a search type. "tbm=isch" was retired in March
+# 2026 in favour of "udm=2". A value not listed here is sent as "tbm=<value>".
+_GOOGLE_SEARCH_TYPES = {
+    "isch": "udm=2",
+    "shop": "udm=28",
+    "nws": "tbm=nws",
+    "jobs": "ibp=htl;jobs",
+}
 # Bright Data blocks a query for 15 seconds after it fails, so an instant retry cannot work:
 # https://docs.brightdata.com/scraping-automation/serp-api/debugging
 SEARCH_RETRY_WAIT = 15
@@ -455,7 +469,7 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             language: Two-letter language code (e.g., "en", "es")
             results_count: Does nothing and will be removed in 0.4.0. Google and Bing
                 no longer let a request choose the number of results.
-            search_type: Type of search (e.g., "shop", "news", "images")
+            search_type: Google only. "isch" (images), "shop", "nws" (news) or "jobs"
             device_type: Device type to simulate ("desktop" (Deafult) or "mobile")
             parse_results: Whether to return parsed JSON results
             
@@ -474,12 +488,15 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
         
         params = []
         
+        # Each engine has its own names for these two. Bright Data removes a name the
+        # engine does not know, and the search then runs from a country of its choosing.
+        country_name, language_name = _SEARCH_LOCALE[engine]
         if country:
-            params.append(f"gl={country}")
-        
+            params.append(f"{country_name}={country}")
+
         if language:
-            params.append(f"hl={language}")
-        
+            params.append(f"{language_name}={language}")
+
         if results_count is not None:
             warn_results_count(stacklevel=3)
         
@@ -487,10 +504,13 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             params.append("brd_json=1")
 
         if search_type:
-            if search_type == "jobs":
-                params.append("ibp=htl;jobs")
-            else:
-                params.append(f"tbm={search_type}")
+            if engine != "google":
+                raise ValueError(
+                    f'search_type "{search_type}" works only with Google: Bing has no '
+                    "setting for images, shopping, news or jobs. Leave search_type "
+                    'empty, or set search_engine to "google".'
+                )
+            params.append(_GOOGLE_SEARCH_TYPES.get(search_type, f"tbm={search_type}"))
         if device_type:
             if device_type == "mobile":
                 params.append("brd_mobile=1")
