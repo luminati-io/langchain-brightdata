@@ -155,6 +155,8 @@ pre.push(
   ['news with one recent item among old ones passes', null, at(news((i) => (i ? 'Mar 14, 2019' : '2 days ago')), 'nws')],
   ['news from last year passes', null, at(news(() => 'Nov 3, 2025'), 'nws')],
   ['news where every item is years old fails', 'a news search returns recent items', at(news((i) => `Mar ${i + 1}, 2019`), 'nws')],
+  ['news years old in mixed date formats fails', 'a news search returns recent items', at(news((i) => ['2019-03-14', '6 years ago', '14 March 2018'][i % 3]), 'nws')],
+  ['news from "1 year ago" passes', null, at(news(() => '1 year ago'), 'nws')],
   ['old dates in a normal web search pass', null, precheck({ input: asked }, page({}, { organic: organic(6, (r) => ({ ...r, date: 'Mar 14, 2019' })) }), NOW)],
   ['an HTML page with a style block after </html> passes', null, pc(`${html('train tickets - Google Search')}<style>.a{color:red}</style>`, { parse: false })],
   ['an HTML page with no </html> fails', 'cut off', pc(html('train tickets - Google Search').replace('</body></html>', '<div>result 5'), { parse: false })],

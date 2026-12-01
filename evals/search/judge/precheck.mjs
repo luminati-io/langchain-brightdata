@@ -153,8 +153,10 @@ export function precheck(item, reply, now = Date.now()) {
   }
   if (kind === 'nws') {
     const dated = items.map((r) => String(r.date || '').trim()).filter(Boolean);
-    const years = dated.map(yearOf);
-    const limit = new Date(now).getUTCFullYear() - OLD_NEWS_YEARS;
+    const thisYear = new Date(now).getUTCFullYear();
+    // "6 years ago" names a year too.
+    const years = dated.map((d) => { const ago = d.match(/(\d+)\s+years?\s+ago/i); return ago ? thisYear - Number(ago[1]) : yearOf(d); });
+    const limit = thisYear - OLD_NEWS_YEARS;
     if (dated.length >= 3 && years.every((y) => y !== null && y < limit)) {
       return `Every dated news result is from ${Math.min(...years)} to ${Math.max(...years)}: a news search returns recent items.`;
     }
