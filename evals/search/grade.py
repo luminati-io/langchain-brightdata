@@ -348,7 +348,7 @@ def frame_only(body: str) -> bool:
 
 
 def _language(code: Any) -> str:
-    """"pt-BR" -> "pt". Google still calls Hebrew "iw"."""
+    """ "pt-BR" -> "pt". Google still calls Hebrew "iw"."""
     short = re.split(r"[-_]", str(code).strip().lower())[0]
     return {"iw": "he"}.get(short, short)
 

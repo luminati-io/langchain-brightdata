@@ -11,8 +11,10 @@ of one run; a case the cap cuts off is "not checked", never a pass.
 `--out` gets `results.json`, `summary.md`, `runs.jsonl` (written run by run) and every
 reply in `replies/`. `--regrade` grades again what `--out` already holds and sends nothing.
 
-No judge is built in. `JUDGE` below is where one plugs in; without it every run is graded
-by code only, and the report says so.
+Results that pass the rules are then read by the judge in `judge/` (code checks first,
+then one Claude call per question: are the results about the query, do they fit the
+country and language, is a direct answer true). It needs Node and the `claude` CLI;
+`--no-judge` skips it, and the report says so.
 
 Exit code 0 is "pass", 1 is "fail" (a run where the tool is at fault, a case that failed
 and is not a known fail, or a score under the threshold), 2 is "not checked" (no key, or
@@ -26,6 +28,7 @@ import asyncio
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -56,12 +59,43 @@ QUERY_BLOCK = 70
 POSTS_PER_RUN = 2
 MAX_POSTS = 100
 
-# The judge step plugs in here. Set JUDGE to a function that takes the runs that need a
-# judge (the list `judge_items` builds: the case, what was asked, and the file that holds
-# the reply) and returns {item id: {"verdict": "pass" | "fail" | "cant_decide",
-# "reason": "..."}}. A run it does not answer for stays undecided. While JUDGE is None no
-# run is judged: the code's own grade stands.
-JUDGE: Optional[Callable[[List[Dict[str, Any]]], Dict[str, Dict[str, Any]]]] = None
+JUDGE_SCRIPT = HERE / "judge" / "judge_runs.mjs"
+# Seconds the judge may take, in all, before the eval stops waiting.
+JUDGE_LIMIT = 3600
+
+
+def ask_judge(items: List[Dict[str, Any]], folder: Optional[Path]) -> Dict[str, Dict[str, Any]]:
+    """The judge's answer for each item, by the item's id. One reply at a time. The judge
+    never gets the Bright Data key. A judge that could not run answers nothing, and a
+    run it did not answer for stays undecided: never a pass."""
+    if not items or folder is None:
+        return {}
+    asked, answered = folder / "judge_items.json", folder / "judge_verdicts.json"
+    asked.write_text(json.dumps(items, indent=1, ensure_ascii=False), encoding="utf-8")
+    env = {name: value for name, value in os.environ.items() if not name.startswith("BRIGHT")}
+    try:
+        done = subprocess.run(
+            ["node", str(JUDGE_SCRIPT), str(asked), str(answered), "1"],
+            env=env,
+            timeout=JUDGE_LIMIT,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"the judge did not finish: {type(error).__name__}", flush=True)
+        done = None
+    if done is not None and done.returncode != 0:
+        print(f"the judge ended with exit code {done.returncode}", flush=True)
+    try:  # what it answered before it stopped still counts
+        verdicts = json.loads(answered.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return verdicts if isinstance(verdicts, dict) else {}
+
+
+# The judge step. Set to None (or pass --no-judge) to grade by code only.
+JUDGE: Optional[Callable[[List[Dict[str, Any]], Optional[Path]], Dict[str, Dict[str, Any]]]] = (
+    ask_judge
+)
 
 # The requests of the run that is being made. One call at a time, so one list is enough.
 # Request headers are never recorded: they hold the API key.
@@ -188,8 +222,9 @@ def make_run(run: Dict[str, Any], key: str) -> Dict[str, Any]:
 
 def not_made(run: Dict[str, Any], why: str) -> Dict[str, Any]:
     """A run that was not made. It is "not checked", never a pass."""
-    return dict(run, output=None, raised=None, secs=0, http=[], status=grading.NOT_CHECKED,
-                why=why, seen={})
+    return dict(
+        run, output=None, raised=None, secs=0, http=[], status=grading.NOT_CHECKED, why=why, seen={}
+    )
 
 
 def posts_of(made: Dict[str, Any]) -> int:
@@ -452,6 +487,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--trials", type=int, help="runs of each search case, at most")
     parser.add_argument("--max-posts", type=int, default=MAX_POSTS, help="requests, at most")
     parser.add_argument("--regrade", action="store_true", help="grade again what --out holds")
+    parser.add_argument("--no-judge", action="store_true", help="grade by code only")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):  # a query can hold any character
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -494,9 +530,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         finally:
             requests.post = _post
 
-    judge_used = JUDGE is not None
+    judge_used = JUDGE is not None and not args.no_judge and args.out is not None
     if judge_used:
-        apply_judge(kept, JUDGE(judge_items(kept, args.out)) or {})
+        apply_judge(kept, JUDGE(judge_items(kept, args.out), args.out) or {})
     for run in kept:  # the replies are in files; results.json does not carry them
         run.pop("output", None)
         for entry in run["http"]:

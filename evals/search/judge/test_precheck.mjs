@@ -140,6 +140,39 @@ const other = [
   ['judge: a failed call is never a pass', down.verdict === 'cant_decide' && down.dimensions.relevance.verdict === 'judge_error'],
 ];
 
+// Rules added after the held-out measurement of 2026-12-01 (2 misses and 1 false alarm).
+const shop = (price) => JSON.stringify({ general: { search_engine: 'google', query: 'train tickets', language: 'en', country_code: 'US', mobile: false, search_type: 'shopping' },
+  shopping: Array.from({ length: 6 }, (_, i) => ({ title: `Train ticket holder ${i + 1}`, link: `https://www.shop${i + 1}.com/p`, ...(price(i) ? { price: price(i) } : {}) })) });
+const news = (date) => JSON.stringify({ general: { search_engine: 'google', query: 'train tickets', language: 'en', country_code: 'US', mobile: false, search_type: 'news' },
+  news: Array.from({ length: 6 }, (_, i) => ({ title: `Train tickets news ${i + 1}`, link: `https://www.paper${i + 1}.com/n`, date: date(i) })) });
+const NOW = Date.UTC(2026, 11, 1);
+const at = (reply, type) => precheck({ input: { ...asked, type } }, reply, NOW);
+pre.push(
+  ['shopping with prices passes', null, at(shop(() => '$49.95'), 'shop')],
+  ['shopping where most results have a price passes', null, at(shop((i) => (i < 4 ? '$5' : '')), 'shop')],
+  ['shopping with no prices fails', 'have no price', at(shop(() => ''), 'shop')],
+  ['news with relative dates passes', null, at(news((i) => `${i + 1} hours ago`), 'nws')],
+  ['news with one recent item among old ones passes', null, at(news((i) => (i ? 'Mar 14, 2019' : '2 days ago')), 'nws')],
+  ['news from last year passes', null, at(news(() => 'Nov 3, 2025'), 'nws')],
+  ['news where every item is years old fails', 'a news search returns recent items', at(news((i) => `Mar ${i + 1}, 2019`), 'nws')],
+  ['old dates in a normal web search pass', null, precheck({ input: asked }, page({}, { organic: organic(6, (r) => ({ ...r, date: 'Mar 14, 2019' })) }), NOW)],
+  ['an HTML page with a style block after </html> passes', null, pc(`${html('train tickets - Google Search')}<style>.a{color:red}</style>`, { parse: false })],
+  ['an HTML page with no </html> fails', 'cut off', pc(html('train tickets - Google Search').replace('</body></html>', '<div>result 5'), { parse: false })],
+);
+
+// False alarms seen on real replies of the first live run (2026-12-01).
+const jobsPage = (items) => JSON.stringify({ general: { search_engine: 'google', query: 'train tickets', language: 'en', country_code: 'US', mobile: false, search_type: 'jobs' }, jobs: { items } });
+const imagesPage = (n, same) => JSON.stringify({ general: { search_engine: 'google', query: 'train tickets', language: 'en', country_code: 'US', mobile: false, search_type: 'image_output' },
+  images: Array.from({ length: n }, (_, i) => ({ title: i < same ? 'iStock' : `Train ${i}`, link: i < same ? 'https://www.istock.com/trains' : `https://www.pics${i}.com/t` })) });
+pre.push(
+  ['jobs listed under jobs.items pass', null, at(jobsPage([{ title: 'Ticket clerk', link: 'https://www.jobs1.com/1' }, { title: 'Train driver', link: 'https://www.jobs2.com/2' }]), 'jobs')],
+  ['jobs with an empty jobs.items fail', 'no results of the type asked', at(jobsPage([]), 'jobs')],
+  ['a web search labelled "sport" passes', null, pc(page({ search_type: 'sport' }))],
+  ['a web search labelled "news" fails', 'not a "text" one', pc(page({ search_type: 'news' }))],
+  ['an image search with a few images of one page passes', null, at(imagesPage(40, 6), 'isch')],
+  ['an image search that is mostly one image fails', 'repeated', at(imagesPage(40, 30), 'isch')],
+);
+
 let bad = 0;
 const say = (ok, name, got) => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', name, '->', got); };
 for (const [name, want, got] of pre) say(want === null ? got === null : typeof got === 'string' && got.includes(want), name, got);

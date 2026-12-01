@@ -51,7 +51,8 @@ const sameSite = (a, b) => a === b || a.endsWith(`.${b}`) || b.endsWith(`.${a}`)
 // The list that holds the results of the type asked, or null.
 export function mainList(json, type) {
   for (const name of RESULT_LISTS[type || 'web'] || RESULT_LISTS.web) {
-    if (Array.isArray(json?.[name]) && json[name].length) return { name, items: json[name].filter((r) => r && typeof r === 'object') };
+    const list = Array.isArray(json?.[name]) ? json[name] : json?.[name]?.items; // Google jobs keeps its listings in jobs.items
+    if (Array.isArray(list) && list.length) return { name, items: list.filter((r) => r && typeof r === 'object') };
   }
   return null;
 }
@@ -59,12 +60,18 @@ export function mainList(json, type) {
 const PLACEHOLDER = /lorem ipsum|dolor sit amet|^(title|result|sample|test|example|placeholder|untitled|todo|tbd|n\/a|null|undefined|string|foo|bar|xxx+)(\s*(title|result|text|here))?\s*#?\d*$/i;
 const PLACEHOLDER_HOST = /^(example\.(com|org|net)|localhost|test\.com|domain\.com|.*\.(test|example|invalid|localhost))$/;
 
+const HTML_END = 20000; // characters at the end of a page where </html> must be
+const OLD_NEWS_YEARS = 2; // a news search whose every dated item is older than this is not news
+// The year a result's date names, or null for "2 days ago", "14 hours ago" and other dates with no year.
+export const yearOf = (d) => { const m = String(d || '').match(/\b(19|20)\d\d\b/); return m ? Number(m[0]) : null; };
+
 function htmlProblem(input, reply) {
   const text = reply.trim();
   let json = null; try { json = JSON.parse(text); } catch { /* not JSON, as asked */ }
   if (json && typeof json === 'object') return 'Raw HTML was asked, but the reply is JSON.';
   if (!/<html[\s>]/i.test(text.slice(0, 5000))) return `Raw HTML was asked, but the reply is not an HTML page: it says "${short(text)}".`;
-  if (!/<\/html>$/i.test(text)) return 'The HTML page is cut off: it does not end with </html>.';
+  // Real pages sometimes carry a style or script block after </html>, so the tag only has to be near the end.
+  if (!/<\/html>/i.test(text.slice(-HTML_END))) return 'The HTML page is cut off: there is no </html> at its end.';
   const title = (text.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1];
   const decoded = String(title || '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'");
   const q = contentWords(input.query);
@@ -76,7 +83,7 @@ function htmlProblem(input, reply) {
   return null;
 }
 
-export function precheck(item, reply) {
+export function precheck(item, reply, now = Date.now()) {
   const input = normalizeInput(item);
   if (typeof reply !== 'string' || !reply.trim()) return 'The reply is empty.';
   if (!input.parse) return htmlProblem(input, reply);
@@ -100,7 +107,9 @@ export function precheck(item, reply) {
   const kind = input.type || 'web';
   const label = TYPE_LABELS[kind];
   const list = mainList(json, input.type);
-  if (label && typeof g.search_type === 'string' && !g.search_type.toLowerCase().startsWith(label)) {
+  const seenType = typeof g.search_type === 'string' ? g.search_type.toLowerCase() : null;
+  const otherType = Object.entries(TYPE_LABELS).some(([k, l]) => k !== 'web' && seenType?.startsWith(l));
+  if (label && seenType !== null && (kind === 'web' ? otherType : !seenType.startsWith(label))) {
     return `A ${KIND_NAMES[kind]} was asked, but the reply is a "${g.search_type}" search, not a "${label}" one.`;
   }
   if (typeof g.mobile === 'boolean' && input.device !== undefined && g.mobile !== !!input.device) {
@@ -123,7 +132,7 @@ export function precheck(item, reply) {
   for (const r of items) { const key = `${squash(titleOf(r))}|${linkOf(r)}`; seen.set(key, (seen.get(key) || 0) + 1); }
   const copies = n - seen.size;
   const most = [...seen.entries()].sort((a, b) => b[1] - a[1])[0];
-  if (copies && (['organic', 'news'].includes(name) || copies / n > 0.1)) return `The same result is repeated: "${short(most[0].split('|')[0], 60)}" is there ${most[1]} times (${copies} repeats in ${n} results).`;
+  if (copies && (['organic', 'news'].includes(name) ? true : copies / n > 0.5)) return `The same result is repeated: "${short(most[0].split('|')[0], 60)}" is there ${most[1]} times (${copies} repeats in ${n} results).`;
   const asksForIt = PLACEHOLDER.test(input.query) || /lorem|example|placeholder|test/i.test(input.query);
   const fake = asksForIt ? [] : items.filter((r) => PLACEHOLDER.test(titleOf(r)) || PLACEHOLDER_HOST.test(hostOf(linkOf(r)) || ''));
   if (fake.length) return `${fake.length} of ${n} results are placeholder text, not real results: "${short(titleOf(fake[0]), 60)}" (${short(linkOf(fake[0]), 60)}).`;
@@ -136,5 +145,17 @@ export function precheck(item, reply) {
     if (shown && !sameSite(shown, h)) off.push(`"${short(titleOf(r), 50)}" shows ${shown} but links to ${h}`);
   }
   if (off.length) return `${off.length} of ${n} results show one site and link to another: ${off[0]}.`;
+  if (name === 'shopping') {
+    const priced = items.filter((r) => /\d/.test(String(r.price ?? ''))).length;
+    if (priced * 2 < n) return `${n - priced} of ${n} shopping results have no price.`;
+  }
+  if (kind === 'nws') {
+    const dated = items.map((r) => String(r.date || '').trim()).filter(Boolean);
+    const years = dated.map(yearOf);
+    const limit = new Date(now).getUTCFullYear() - OLD_NEWS_YEARS;
+    if (dated.length >= 3 && years.every((y) => y !== null && y < limit)) {
+      return `Every dated news result is from ${Math.min(...years)} to ${Math.max(...years)}: a news search returns recent items.`;
+    }
+  }
   return null;
 }
