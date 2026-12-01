@@ -86,11 +86,11 @@ class BrightDataSERPInput(BaseModel):
         description="""Type of search to perform. Google only: Bing has no search types.
 
         Options include:
-        - None (default): Regular web search
+        - None: Regular web search. This is the default, unless the tool was created with another.
         - "isch": Images search
         - "shop": Shopping search
         - "nws": News search
-        - "jobs": Jobs search
+        - "jobs": Jobs search. Google sometimes returns no listings; the tool then says so.
         """
     )
     
@@ -99,7 +99,7 @@ class BrightDataSERPInput(BaseModel):
         description="""Device type to simulate for the search.
         
         Options include:
-        - None (default): Desktop device
+        - None: Desktop device. This is the default, unless the tool was created with another.
         - "mobile": Generic mobile device
         - "ios": iOS device (iPhone)
         - "android": Android device
@@ -110,7 +110,7 @@ class BrightDataSERPInput(BaseModel):
         default=None,
         description="""Whether to return parsed JSON results.
         
-        Default is True, which returns structured JSON.
+        True returns structured JSON. This is the default, unless the tool was created with another.
         Set to False to get raw HTML response.
         """
     )
