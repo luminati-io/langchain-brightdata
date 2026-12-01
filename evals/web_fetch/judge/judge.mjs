@@ -14,6 +14,8 @@ const MAX_WORDS = 30;
 const SHOW_CHARS = 40000; // longer replies are shown as head + middle + tail
 const SHOW_REF = 12000;
 const MIN_QUOTE = 15;
+const SAMPLES = 100; // places in the reference that are looked up in the whole reply
+const MIN_REF_WORDS = 300; // a shorter reference is shown whole anyway
 
 const SCHEMA = JSON.stringify({
   type: 'object',
@@ -30,6 +32,8 @@ const SCHEMA = JSON.stringify({
 export const SYSTEM = `You check one reply from a tool that reads a web page.
 You get: the URL, the format that was asked for (markdown, text or html), the full length of the reply, the reply, and usually a reference: the visible text of the same page, taken with a real browser.
 Long replies and references are shown in parts. The cuts are made by the grader, not the tool. Never fail a reply because of those cuts.
+When there is a reference you may also get a "Whole-page check": a program took ${SAMPLES} short pieces, evenly spaced through the WHOLE reference, and counted how many are in the WHOLE reply. It reads the parts you are not shown. A complete page usually scores above 80. Live pages (news, feeds, shops) can score lower with the content still there. A score under 20 means almost none of the page's text is in the reply: unless the reference is a wall or error, or the reply is clearly a newer version of the same live page, that fails rule 3.
+The length of a reply never proves the main content is there: menus, links and footers can fill a long reply.
 The reference is what a person sees. It can differ a little from the reply (menus, order, cookie banners, live content that changed). If the reference itself is a login wall, block page or error, it proves nothing: decide from the reply alone, or answer "cant_decide".
 
 Answer "pass" only if ALL of these are true:
@@ -66,6 +70,20 @@ const decode = (s) => s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e) => e[0] === 
 export const norm = (s) => decode(s.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<\/?[a-zA-Z!][^<>]*>/g, ' ').replace(/\]\([^)]*\)/g, ' ')).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const words = (s) => decode(s.replace(/<\/?[a-zA-Z!][^<>]*>/g, ' ')).toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 // Share of the quote's 4-word runs that appear in the text. Catches a sentence that is there with link text mixed in.
+// How many of SAMPLES evenly spaced 3-word runs of the reference are in the reply. The judge is shown
+// only parts of a long page; this reads all of it. null when the reference is too short to sample.
+export function wholePage(reference, reply) {
+  const w = words(reference || '');
+  if (w.length < MIN_REF_WORDS) return null;
+  const rep = norm(reply);
+  let found = 0;
+  for (let i = 0; i < SAMPLES; i++) {
+    const at = Math.floor((i + 0.5) * (w.length - 3) / SAMPLES);
+    if (rep.includes(w.slice(at, at + 3).join(''))) found++;
+  }
+  return found;
+}
+
 function overlap(quote, textNorm) {
   const w = words(quote);
   if (w.length < 4) return textNorm.includes(w.join('')) ? 1 : 0;
@@ -145,7 +163,9 @@ export async function judge({ url, format, reply, reference = null }) {
   const ref = reference
     ? `\n\nReference (visible text from a real browser, ${reference.length} characters):\n<<<\n${show(reference, SHOW_REF)}\n>>>`
     : '\n\nReference: none available.';
-  const base = `URL: ${url}\nFormat asked for: ${format}\nFull reply length: ${reply.length} characters\n\nReply:\n<<<\n${show(reply, SHOW_CHARS)}\n>>>${ref}`;
+  const found = reference ? wholePage(reference, reply) : null;
+  const whole = found === null ? '' : `\n\nWhole-page check: ${found} of ${SAMPLES} pieces of the reference are in the reply.`;
+  const base = `URL: ${url}\nFormat asked for: ${format}\nFull reply length: ${reply.length} characters\n\nReply:\n<<<\n${show(reply, SHOW_CHARS)}\n>>>${ref}${whole}`;
   const errors = [];
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     const note = errors.length ? `\n\nYour last answer was rejected: ${errors.at(-1)}. Follow the output rules exactly.` : '';
@@ -153,9 +173,9 @@ export async function judge({ url, format, reply, reference = null }) {
     const problem = res.ok ? validate(res.output, { reply, reference, format }) : `call failed: ${res.err}`;
     if (!problem) {
       const o = res.output;
-      return { verdict: o.verdict, reason: o.reason.trim(), quote: o.quote, quote_from: o.quote_from, attempts: attempt, errors };
+      return { verdict: o.verdict, reason: o.reason.trim(), quote: o.quote, quote_from: o.quote_from, whole_page: found, attempts: attempt, errors };
     }
     errors.push(res.ok && res.output ? `${problem} (you sent quote ${JSON.stringify(String(res.output.quote).slice(0, 120))})` : problem);
   }
-  return { verdict: 'judge_error', reason: null, attempts: MAX_ATTEMPTS, errors }; // never counted as a pass
+  return { verdict: 'judge_error', reason: null, whole_page: found, attempts: MAX_ATTEMPTS, errors }; // never counted as a pass
 }

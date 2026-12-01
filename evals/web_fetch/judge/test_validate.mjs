@@ -1,7 +1,7 @@
 // Offline tests of the judge's own checks: the quote it gives as proof, and its one-sentence
 // reason. No network and no judge call. Exit code 1 when a test is wrong.
 //   node evals/web_fetch/judge/test_validate.mjs
-import { validate, validateReason } from './judge.mjs';
+import { wholePage, validate, validateReason } from './judge.mjs';
 
 const v = (o, ctx) => validate({ reason: 'It is fine.', ...o }, ctx);
 const t = [
@@ -20,6 +20,16 @@ const t = [
   ['an empty reason, must reject', true, validateReason({ reason: '  ' })],
   ['a quoted page title in the reason, must accept', false, validateReason({ reason: 'The reply is the "Just a moment..." block page, not the article.' })],
 ];
+// The whole-page check: a long page, the same page with its body removed, and a short page.
+const body = Array.from({ length: 900 }, (_, i) => `word${i}`).join(' ');
+const page = `Menu Home About ${body} Footer Terms Privacy`;
+const menus = 'Menu Home About '.repeat(400) + ' Footer Terms Privacy';
+const same = (name, got, want) => t.push([name, false, got === want ? null : `got ${got}, want ${want}`]);
+same('whole page there scores 100', wholePage(page, `# Title\n${page}`), 100);
+same('body removed, menus left, scores under 5', wholePage(page, menus) < 5, true);
+same('half the page scores about half', Math.abs(wholePage(page, page.slice(0, page.length / 2)) - 50) <= 3, true);
+same('markup and link targets do not hide the text', wholePage(page, page.split(' ').map((w) => `<b>[${w}](http://a.b/c)</b>`).join(' ')), 100);
+same('a short reference is not sampled', wholePage('only a few words here', 'only a few words here'), null);
 let bad = 0;
 for (const [name, wantReject, res] of t) { const ok = (res !== null) === wantReject; if (!ok) bad++; console.log(ok ? 'ok  ' : 'BAD ', name, '->', res); }
 console.log(`judge check tests: ${t.length - bad}/${t.length} right`);
