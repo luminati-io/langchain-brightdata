@@ -116,7 +116,7 @@ results = serp.invoke({
 | `language` | str | `"en"` | Two-letter language code |
 | `search_type` | str | `None` | Google only. `None` (web), `"isch"` (images), `"shop"`, `"nws"` (news), `"jobs"` |
 | `device_type` | str | `None` | `None` (desktop), `"mobile"`, `"ios"`, `"android"` |
-| `parse_results` | bool | `False` | Return structured JSON |
+| `parse_results` | bool | `True` | Structured JSON. `False` returns the raw HTML page |
 
 Each search returns about 10 results. `results_count` no longer does anything, because Google and Bing stopped letting a request choose the number of results. It is still accepted so existing code keeps working, and will be removed in 0.4.0.
 

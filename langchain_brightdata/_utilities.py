@@ -49,6 +49,10 @@ SEARCH_RETRY_WAIT = 15
 _RATE_LIMIT_CODES = ("sr_rate_limit", "bucket_rate_limit", "client_10110")
 # The 15-second block on one query. Sent as HTTP 429, but waiting does fix it.
 _QUERY_BLOCKED_CODES = ("failed_query_rejected", "repeat_query_rejected")
+# Bright Data says how long the block lasts: "after a minimum of 60 seconds".
+_BLOCKED_FOR = re.compile(r"minimum of (\d+) seconds")
+# Device -> brd_mobile value. None and "desktop" send nothing.
+_DEVICES = {"mobile": "1", "ios": "ios", "android": "android"}
 
 # The Fetch API: one page per call, no zone. Tool format -> field in the reply.
 FETCH_DATASET_ID = "gd_m6gjtfmeh43we6cqc"
@@ -166,6 +170,13 @@ def _is_rate_limit(response: requests.Response) -> bool:
     return _real_status(response) == 429 or code in _RATE_LIMIT_CODES
 
 
+def _blocked_for(response: requests.Response) -> int:
+    """Seconds Bright Data says to wait before this query is tried again, 0 when it
+    names none."""
+    found = _BLOCKED_FOR.search(response.text or "")
+    return int(found.group(1)) if found else 0
+
+
 def _search_can_retry(response: requests.Response) -> bool:
     """False when the same request would get the same answer: a 4xx status or a rate limit.
 
@@ -207,9 +218,8 @@ def _search_error(response: requests.Response, engine: str, query: str, tries: i
             "search settings against Bright Data's reply."
         )
     else:
-        next_step = (
-            f"You can search again after {SEARCH_RETRY_WAIT} seconds, or reword the query."
-        )
+        wait = max(_blocked_for(response), SEARCH_RETRY_WAIT)
+        next_step = f"You can search again after {wait} seconds, or reword the query."
     attempts = f"after {tries} tries" if tries > 1 else "and was not retried"
     return (
         f'{engine.capitalize()} search for "{query}" failed {attempts} '
@@ -495,10 +505,10 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
         # engine does not know, and the search then runs from a country of its choosing.
         country_name, language_name = _SEARCH_LOCALE[engine]
         if country:
-            params.append(f"{country_name}={country}")
+            params.append(f"{country_name}={urllib.parse.quote(str(country), safe='')}")
 
         if language:
-            params.append(f"{language_name}={language}")
+            params.append(f"{language_name}={urllib.parse.quote(str(language), safe='-')}")
 
         if results_count is not None:
             warn_results_count(stacklevel=3)
@@ -513,14 +523,18 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                     "setting for images, shopping, news or jobs. Leave search_type "
                     'empty, or set search_engine to "google".'
                 )
-            params.append(_GOOGLE_SEARCH_TYPES.get(search_type, f"tbm={search_type}"))
-        if device_type:
-            if device_type == "mobile":
-                params.append("brd_mobile=1")
-            elif device_type == "ios":
-                params.append("brd_mobile=ios")
-            elif device_type == "android":
-                params.append("brd_mobile=android")
+            params.append(
+                _GOOGLE_SEARCH_TYPES.get(
+                    search_type, f"tbm={urllib.parse.quote(str(search_type), safe='')}"
+                )
+            )
+        if device_type and device_type != "desktop":
+            if device_type not in _DEVICES:
+                raise ValueError(
+                    'device_type must be "mobile", "ios" or "android", or empty for a '
+                    f'desktop. Got "{device_type}".'
+                )
+            params.append(f"brd_mobile={_DEVICES[device_type]}")
         
         if params:
             url += "&" + "&".join(params)
@@ -567,7 +581,12 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                 time.sleep(ZONE_READY_POLL)
 
         tries = 1
-        if _search_failed(response) and _search_can_retry(response):
+        # A block longer than the wait would only reject the second try as well.
+        if (
+            _search_failed(response)
+            and _search_can_retry(response)
+            and _blocked_for(response) <= SEARCH_RETRY_WAIT
+        ):
             time.sleep(SEARCH_RETRY_WAIT)
             tries = 2
             try:

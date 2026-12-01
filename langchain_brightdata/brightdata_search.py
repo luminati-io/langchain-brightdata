@@ -1,3 +1,4 @@
+import json
 from typing import Any, Dict, Optional, Type
 
 from langchain_core.callbacks import (
@@ -16,6 +17,21 @@ ZONE_IN_CALL = (
 )
 
 
+# Parts of a parsed reply that are the page's frame, not results.
+_PAGE_FRAME = {"general", "input", "navigation", "pagination"}
+
+
+def _holds_no_results(reply: Any) -> bool:
+    """True for a parsed reply that holds the page's frame and nothing else, as Google
+    jobs searches did on 2026-12-01: "general", "input" and the menu links only."""
+    if isinstance(reply, str):
+        try:
+            reply = json.loads(reply)
+        except ValueError:
+            return False
+    return isinstance(reply, dict) and bool(reply) and set(reply) <= _PAGE_FRAME
+
+
 class BrightDataSERPInput(BaseModel):
     """Input for BrightData's SERP API."""
 
@@ -30,11 +46,13 @@ class BrightDataSERPInput(BaseModel):
             raise ValueError(ZONE_IN_CALL)
         return data
 
+    # The settings below default to None here, so a call that leaves one out gets the
+    # value set on the tool. A default written here would override the tool's.
     search_engine: Optional[str] = Field(
-        default="google",
+        default=None,
         description="""Search engine to use for the query: "google" or "bing".
 
-        Default is "google".
+        Default is "google", unless the tool was created with another.
         """,
         # Shown to the model as the only choices. A wrong value is answered with a
         # readable error from the wrapper instead of a validation exception.
@@ -42,7 +60,7 @@ class BrightDataSERPInput(BaseModel):
     )
     
     country: Optional[str] = Field(
-        default="us",
+        default=None,
         description="""Two-letter country code for localized search results.
         
         Examples: "us", "gb", "de", "jp", etc.
@@ -52,7 +70,7 @@ class BrightDataSERPInput(BaseModel):
     )
     
     language: Optional[str] = Field(
-        default="en",
+        default=None,
         description="""Two-letter language code for the search results.
         
         Examples: "en", "es", "fr", "de", etc.
@@ -87,7 +105,7 @@ class BrightDataSERPInput(BaseModel):
     )
     
     parse_results: Optional[bool] = Field(
-        default=True,
+        default=None,
         description="""Whether to return parsed JSON results.
         
         Default is True, which returns structured JSON.
@@ -122,7 +140,8 @@ class BrightDataSERP(BaseTool):
     results_count: Optional[int] = None
     search_type: Optional[str] = None
     device_type: Optional[str] = None
-    parse_results: bool = False
+    # The same default on every langchain-core version: structured JSON.
+    parse_results: bool = True
 
     api_wrapper: BrightDataSERPAPIWrapper = Field(default_factory=BrightDataSERPAPIWrapper)
 
@@ -154,7 +173,7 @@ class BrightDataSERP(BaseTool):
     def _run(
         self,
         query: str,
-        search_engine: Optional[str] = "google",
+        search_engine: Optional[str] = None,
         country: Optional[str] = None,
         language: Optional[str] = None,
         search_type: Optional[str] = None,
@@ -189,6 +208,16 @@ class BrightDataSERP(BaseTool):
                     f"Try modifying your search parameters."
                 )
                 raise ToolException(error_message)
+
+            if parse_results_to_use and _holds_no_results(results):
+                asked_type = (
+                    f' with search_type "{search_type_to_use}"' if search_type_to_use else ""
+                )
+                raise ToolException(
+                    f'{str(search_engine_to_use).strip().capitalize()} returned a page with '
+                    f'no results in it for "{query}"{asked_type}. Try other words'
+                    + (", or leave search_type empty." if search_type_to_use else ".")
+                )
 
             return results
         except Exception as e:
