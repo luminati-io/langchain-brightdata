@@ -54,7 +54,7 @@ _QUERY_BLOCKED_CODES = ("failed_query_rejected", "repeat_query_rejected")
 _BLOCKED_FOR = re.compile(r"minimum of (\d+) seconds")
 # What a country and a language code look like: "us", "de"; "en", "pt-BR", "zh-CN".
 _COUNTRY = re.compile(r"[A-Za-z]{2}")
-_LANGUAGE = re.compile(r"[A-Za-z]{2,3}([-_][A-Za-z]{2,4})?")
+_LANGUAGE = re.compile(r"[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,4})?")
 # Device -> brd_mobile value. None and "desktop" send nothing.
 _DEVICES = {"mobile": "1", "ios": "ios", "android": "android"}
 

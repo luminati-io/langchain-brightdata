@@ -204,7 +204,7 @@ def test_a_country_or_language_that_is_not_a_code_is_refused(rsps, engine, setti
     assert said in shown and f'Got "{value}".' in shown
 
 
-@pytest.mark.parametrize("language", ["en", "he", "pt-BR", "zh-CN", "fil"])
+@pytest.mark.parametrize("language", ["en", "he", "pt-BR", "zh-CN", "fil", "es-419"])
 def test_real_language_codes_are_sent(rsps, language):
     rsps.add(responses.POST, REQUEST_URL, body=RESULTS, status=200)
 

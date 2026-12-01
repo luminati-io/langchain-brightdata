@@ -102,7 +102,7 @@ results = serp.invoke({
     "query": "electric vehicles",
     "country": "de",
     "language": "de",
-    "search_type": "news"
+    "search_type": "nws"
 })
 ```
 
