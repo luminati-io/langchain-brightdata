@@ -30,7 +30,8 @@ concurrency:
 jobs:
   web-fetch:
     name: web fetch eval
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: the pinned Playwright has no browser for Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     # About 175 page reads, one browser visit per page and up to about 100 judge calls. One
     # page can take the tool's whole 120 seconds, twice.
     timeout-minutes: 60
@@ -60,6 +61,9 @@ jobs:
         working-directory: evals/web_fetch
         run: |
           npm ci
+          # npm does not run a package's install script by itself; claude needs its own.
+          node node_modules/@anthropic-ai/claude-code/install.cjs
+          npx --no-install claude --version
           npx --no-install playwright install --with-deps chromium
 
       - name: Test the judge's own checks
