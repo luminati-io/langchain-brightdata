@@ -52,6 +52,18 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/release_guard.py --tag "$TAG"
 
+  # Live evals of the tools. They start only for a tag the guard accepted, since
+  # they make paid calls. A failed or "not checked" eval stops the upload.
+  evals:
+    name: evals
+    needs: guard
+    uses: ./.github/workflows/evals.yml # zizmor: ignore[self-repository] ./ runs this commit; actionlint rejects $/
+    permissions:
+      contents: read
+    secrets:
+      BRIGHTDATA_TEST_API_KEY: ${{ secrets.BRIGHTDATA_TEST_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+
   build:
     name: build
     needs: guard
@@ -122,7 +134,7 @@ jobs:
 
   publish:
     name: publish
-    needs: [tests, guard, build]
+    needs: [tests, guard, build, evals]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
