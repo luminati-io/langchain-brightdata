@@ -2,6 +2,7 @@
   "tool": "BrightDataWebFetch",
   "formats": ["markdown", "text", "html"],
   "page_modes": ["invoke", "invoke", "invoke", "ainvoke", "created"],
+  "threshold": 0.93,
   "known_fails": {
     "js.markdown": "The Fetch API does not run JavaScript, so the quotes are not in its markdown.",
     "js.text": "The Fetch API does not run JavaScript, so the quotes are not in its text.",

@@ -318,6 +318,9 @@ def report(
     lines = [
         f"## BrightDataWebFetch eval: {summary['verdict']}",
         "",
+        f"**Score {summary['score']:.0%}** (needs {summary['threshold']:.0%}): "
+        f"{summary['cases_passed']} of {len(cases)} cases passed.",
+        "",
         f"{summary['why'][:1].upper()}{summary['why'][1:]}.",
         "",
     ]
@@ -427,7 +430,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     apply_judge(made, verdicts)
 
     known_fails = load_cases().get("known_fails", {})
-    summary = grading.decide(made, known_fails)
+    # One case alone says nothing about the whole set, so --only has no threshold.
+    threshold = 0.0 if args.only else load_cases()["threshold"]
+    summary = grading.decide(made, known_fails, threshold)
     for case in summary["cases"]:
         case["why"] = scrub(case["why"], key)
     shown = [_shown(run, key) for run in made]

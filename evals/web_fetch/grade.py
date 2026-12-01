@@ -215,8 +215,13 @@ def case_status(runs: List[Dict[str, Any]]) -> str:
     return FAIL
 
 
-def decide(results: List[Dict[str, Any]], known_fails: Any = ()) -> Dict[str, Any]:
-    """The verdict for a whole eval. `results` are runs with their final "status"."""
+def decide(
+    results: List[Dict[str, Any]], known_fails: Any = (), threshold: float = 0.0
+) -> Dict[str, Any]:
+    """The verdict for a whole eval. `results` are runs with their final "status".
+
+    The score is the share of cases that passed, known fails counted as not passed. A
+    score under `threshold` fails the eval, so the known fails list cannot grow quietly."""
     known = set(known_fails)
     count = {name: 0 for name in STATUSES}
     by_case: Dict[str, List[Dict[str, Any]]] = {}
@@ -246,6 +251,8 @@ def decide(results: List[Dict[str, Any]], known_fails: Any = ()) -> Dict[str, An
     no_page = sum(1 for r in page_runs if r["status"] == NO_PAGE)
     pages_read = sum(1 for r in page_runs if r["status"] in (PASS, CONTENT, UNDECIDED))
     share = no_page / len(page_runs) if page_runs else 1.0
+    cases_passed = sum(1 for case in cases if case["status"] == PASS)
+    score = cases_passed / len(cases) if cases else 0.0
 
     if count[OURS]:
         verdict, why = VERDICT_FAIL, f"{count[OURS]} run(s) where the tool is at fault"
@@ -270,6 +277,11 @@ def decide(results: List[Dict[str, Any]], known_fails: Any = ()) -> Dict[str, An
             VERDICT_NOT_CHECKED,
             f"the content judge left {len(still_open)} case(s) open: " + ", ".join(still_open),
         )
+    elif score < threshold:
+        verdict, why = (
+            VERDICT_FAIL,
+            f"the score is {score:.1%}, under the {threshold:.0%} it needs",
+        )
     else:
         verdict, why = (
             VERDICT_PASS,
@@ -281,7 +293,9 @@ def decide(results: List[Dict[str, Any]], known_fails: Any = ()) -> Dict[str, An
         "runs": len(results),
         "count": count,
         "cases": cases,
-        "cases_passed": sum(1 for case in cases if case["status"] == PASS),
+        "cases_passed": cases_passed,
+        "score": round(score, 4),
+        "threshold": threshold,
         "below_the_bar": below,
         "left_open": still_open,
         "known_fails_that_pass": [

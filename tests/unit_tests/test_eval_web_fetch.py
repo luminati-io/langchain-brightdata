@@ -409,6 +409,26 @@ def test_a_known_fail_that_passes_now_is_reported():
     assert (summary["verdict"], summary["known_fails_that_pass"]) == ("pass", ["js.text"])
 
 
+def test_the_score_is_the_share_of_cases_that_passed_and_has_a_threshold():
+    results = passing(9) + case("js.text", *[CONTENT] * 5)
+
+    at = decide(results, ["js.text"], threshold=0.9)
+    under = decide(results, ["js.text"], threshold=0.91)
+
+    assert (at["score"], at["verdict"]) == (0.9, "pass")
+    assert under["verdict"] == "fail"
+    assert "90.0%" in under["why"] and "91%" in under["why"]
+
+
+def test_todays_cases_sit_exactly_at_the_threshold():
+    cases = json.loads(Path(runner.CASES).read_text("utf-8"))
+    names = {run["case"] for run in runner.load_runs()}
+    passed = len(names) - len(cases["known_fails"])
+
+    assert passed / len(names) >= cases["threshold"]  # all but the known fails: a pass
+    assert (passed - 1) / len(names) < cases["threshold"]  # one more known fail: not
+
+
 def test_a_case_the_judge_left_open_is_not_checked():
     open_case = passing(9) + case("a.html", PASS, PASS, UNDECIDED, UNDECIDED, UNDECIDED)
     settled_anyway = passing(9) + case("a.html", PASS, PASS, PASS, UNDECIDED, UNDECIDED)

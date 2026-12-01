@@ -28,7 +28,7 @@ Before a PR is ready, also run a security review of the whole diff against `main
 - `tests/fixtures/` holds scrubbed recordings of real API replies. Never commit a real API key, zone name or customer data. Only a maintainer re-records them.
 - `tests/unit_tests/snapshots/tool_contract.json` records what an LLM sees from each tool. Change it only on purpose (`UPDATE_TOOL_CONTRACT=1`, see `tests/unit_tests/test_tool_contract.py`) and get the diff reviewed.
 - Never push `v*` tags and never approve the `pypi` environment. Releases belong to the maintainer.
-- Never edit `publish.yml`, `ci.yml`, `security.yml`, `evals.yml`, `evals/web_fetch/grade.py`, `evals/web_fetch/judge/judge.mjs`, the `known_fails` list in `evals/web_fetch/cases.json`, `scripts/release_guard.py`, `RELEASING.md` or `AGENTS.md` without the maintainer's review.
+- Never edit `publish.yml`, `ci.yml`, `security.yml`, `evals.yml`, `evals/web_fetch/grade.py`, `evals/web_fetch/judge/judge.mjs`, the `threshold` and the `known_fails` list in `evals/web_fetch/cases.json`, `scripts/release_guard.py`, `RELEASING.md` or `AGENTS.md` without the maintainer's review.
 - Pin every new GitHub Action by full commit SHA with a version comment, like the existing steps: `uses: owner/action@<full sha> # vX.Y.Z`.
 
 ## Where things are
