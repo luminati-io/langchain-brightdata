@@ -108,7 +108,7 @@ class TestBrightDataRunScraperStandard(ToolsUnitTests):
     def tool_invoke_params_example(self) -> Dict[str, Any]:
         return {
             "scraper": "gd_l95fol7l1ru6rlo116/discover_by_keyword",
-            "params": {"keyword": "coca cola 12 pack", "domain": "walmart.com"},
+            "params": {"keyword": "coca cola 12 pack", "domain": "https://www.walmart.com"},
             "limit": 3,
         }
 

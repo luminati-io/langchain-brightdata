@@ -3,7 +3,7 @@
 from typing import Any, Literal, Optional, Type
 
 from langchain_core.callbacks import CallbackManagerForToolRun
-from langchain_core.tools import BaseTool, ToolException
+from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field
 
 from ._utilities import FETCH_TIMEOUT, BrightDataWebFetchAPIWrapper
@@ -93,4 +93,5 @@ class BrightDataWebFetch(BaseTool):
                 url, format=format or self.format, timeout=self.timeout
             )
         except Exception as e:
-            raise ToolException(str(e)) from e
+            # The key is taken out of the message, and out of the cause when it is there.
+            raise self.api_wrapper._tool_error(str(e), e)

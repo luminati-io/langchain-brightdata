@@ -43,6 +43,38 @@ NO_MATCH_NOTE = (
     '(for example "amazon" or "linkedin profiles").'
 )
 
+# The full catalogue that a BrightDataSearchScrapers in this process loaded last: dataset
+# id -> its methods. It is the same object the search tool holds, not a copy.
+# BrightDataRunScraper reads it to name the inputs and the fields a scraper takes when a
+# run is refused. It never loads the catalogue itself, so it sends no request for it.
+_LOADED: Dict[str, Any] = {"described": None}
+
+
+def _loaded_methods(dataset_id: str) -> Optional[Dict[str, Any]]:
+    """The methods of one scraper, from the full catalogue a search in this process loaded.
+    None when no search has loaded it, or when it does not list that scraper."""
+    described = _LOADED["described"]
+    methods = described.get(dataset_id) if isinstance(described, dict) else None
+    return methods if isinstance(methods, dict) and methods else None
+
+
+def _loaded_fields(dataset_id: str, method: str) -> Optional[List[str]]:
+    """The field names a search result shows in "returns" for this scraper, the method's
+    own first. None when they are not in memory."""
+    methods = _loaded_methods(dataset_id)
+    if methods is None:
+        return None
+    return _returns(methods, [method] + [name for name in methods if name != method])
+
+
+def _loaded_inputs(dataset_id: str, method: str) -> Optional[Dict[str, Any]]:
+    """{"params": the required inputs, "optional": the others} of one method, as a search
+    result shows them. None when they are not in memory."""
+    methods = _loaded_methods(dataset_id)
+    if methods is None or method not in methods:
+        return None
+    return _inputs(methods[method])
+
 
 def _now() -> float:
     """The clock the 24-hour limit is measured on."""
@@ -326,6 +358,7 @@ class BrightDataSearchScrapers(BaseTool):
         try:
             self._catalogue, self._described = _load_full(session)
             self._loaded_at = _now()
+            _LOADED["described"] = self._described
             return self._catalogue
         except ValueError as e:
             full_failed = e

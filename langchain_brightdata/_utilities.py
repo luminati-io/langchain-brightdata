@@ -2,6 +2,7 @@
 import json
 import re
 import time
+import traceback
 import urllib.parse
 import warnings
 from typing import Any, Dict, Optional
@@ -9,10 +10,18 @@ from typing import Any, Dict, Optional
 import aiohttp
 import requests
 from langchain_core._api import LangChainDeprecationWarning
+from langchain_core.tools import ToolException
 from langchain_core.utils import get_from_dict_or_env
 from pydantic import BaseModel, ConfigDict, SecretStr, model_validator
 
 BRIGHTDATA_API_URL = "https://api.brightdata.com"
+# What an API key that can be sent looks like, once the spaces and line breaks at its ends
+# are gone: visible ASCII characters only. requests and http.client refuse anything else
+# in a header, and some versions of requests repeat the whole header in that error.
+_KEY = re.compile(r"[!-~]+")
+# A form of the key shorter than this is not searched for in messages: it would hide
+# ordinary words. Real keys are far longer.
+_KEY_SHORTEST_HIDDEN = 4
 
 # Seconds. How long one search may take. Measured 2026-12-01: Google jobs answered in 27 to 60 s
 # and Bing in 47 to 57 s, so a 60 s limit cut off answers that were on their way.
@@ -261,11 +270,55 @@ class BrightDataAPIWrapper(BaseModel):
         return values
 
     def _get_headers(self) -> Dict[str, str]:
-        """Get headers for API requests."""
+        """Get headers for API requests.
+
+        The key is stripped here, and only here: a key read from a file often ends in a
+        line break. A key that still holds a space, a control character or a letter
+        outside ASCII is refused before any request, with a message that never repeats
+        it. Some versions of requests put the whole header, key and all, in the text of
+        the error they raise for such a value.
+        """
+        key = self.bright_data_api_key.get_secret_value().strip()
+        if not key:
+            raise ValueError(
+                "The Bright Data API key is empty. Set BRIGHT_DATA_API_KEY or pass "
+                "bright_data_api_key. Nothing was sent."
+            )
+        if not _KEY.fullmatch(key):
+            raise ValueError(
+                "The Bright Data API key holds a character that cannot be sent: a space or "
+                "line break inside it, a curly quote, or another character outside plain "
+                "ASCII. Set the key again, exactly as Bright Data shows it. Nothing was sent."
+            )
         return {
-            "Authorization": f"Bearer {self.bright_data_api_key.get_secret_value()}",
+            "Authorization": f"Bearer {key}",
             "Content-Type": "application/json"
         }
+
+    def _hide_key(self, text: str) -> str:
+        """`text` with every form of the API key in it replaced by [API key].
+
+        For messages built from errors that this package did not write.
+        """
+        key = self.bright_data_api_key.get_secret_value()
+        forms = {key, key.strip(), re.sub(r"[^!-~]", "", key)}
+        for form in sorted(forms, key=len, reverse=True):
+            if len(form) >= _KEY_SHORTEST_HIDDEN:
+                text = text.replace(form, "[API key]")
+        return text
+
+    def _tool_error(self, message: str, error: BaseException) -> ToolException:
+        """The ToolException a tool raises for `error`, with the key taken out of `message`.
+
+        The original error stays attached as the cause, for debugging, unless its printed
+        traceback would show the key: then it is left out.
+        """
+        tool_error = ToolException(self._hide_key(message))
+        printed = "".join(traceback.format_exception(type(error), error, error.__traceback__))
+        if self._hide_key(printed) == printed:
+            tool_error.__cause__ = error
+        tool_error.__suppress_context__ = True
+        return tool_error
 
 class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
     """Wrapper for the Bright Data Fetch API. Reads one page; needs no zone."""

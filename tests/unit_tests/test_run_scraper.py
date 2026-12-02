@@ -6,7 +6,10 @@ job download that is not ready (fetch-snapshot.json), and the replies to an unkn
 dataset id and to a wrong key (fetch-errors.json). The few replies written by hand say so.
 """
 
+import datetime
 import json
+import traceback
+from importlib.metadata import version
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -14,6 +17,7 @@ import pytest
 import requests
 import responses
 from langchain_core.tools import ToolException
+from langchain_core.utils.function_calling import convert_to_openai_tool
 
 from langchain_brightdata import BrightDataRunScraper, BrightDataSearchScrapers
 from langchain_brightdata import brightdata_run_scraper as run_module
@@ -25,6 +29,12 @@ SAID = json.loads((FIXTURES / "run_scraper" / "replies.json").read_text("utf-8")
 OLDER_JOBS = json.loads((FIXTURES / "fetch-snapshot.json").read_text("utf-8"))
 OLDER_ERRORS = json.loads((FIXTURES / "fetch-errors.json").read_text("utf-8"))
 CATALOGUE = Path(__file__).parents[2] / "evals" / "scraper_search" / "catalogue_snapshot.json"
+# Entries of the full catalogue as Bright Data published it on 2026-12-02, by dataset id.
+CATALOGUE_ENTRY = {
+    item["id"]: item
+    for item in json.loads((FIXTURES / "search_scrapers" / "scrapers-full.json").read_text("utf-8"))
+}
+FULL_CATALOGUE = "https://docs.brightdata.com/scrapers-full.json"
 
 SCRAPE = "https://api.brightdata.com/datasets/v3/scrape"
 JOB = "sd_example"
@@ -105,7 +115,7 @@ def test_a_collect_returns_the_records_as_compact_json(rsps):
     reply = json.loads(text)
     # No job id, no note and no errors when there is nothing to say.
     assert list(reply) == ["scraper", "status", "count", "records"]
-    assert reply["scraper"] == {"id": LINKEDIN, "method": "collect_by_url"}
+    assert reply["scraper"] == f"{LINKEDIN}/collect_by_url"
     assert reply["status"] == "done"
     assert reply["count"] == 1
     assert reply["records"][0]["name"] == "Bright Data"
@@ -129,7 +139,8 @@ def test_a_bare_dataset_id_means_collect_by_url(rsps):
 
     reply = run(scraper=LINKEDIN, params=COMPANY)
 
-    assert reply["scraper"] == {"id": LINKEDIN, "method": "collect_by_url"}
+    # The same form the input takes, so it can be passed back as it is.
+    assert reply["scraper"] == f"{LINKEDIN}/collect_by_url"
     assert "type" not in query(rsps.calls[0])
 
 
@@ -143,9 +154,12 @@ def test_a_discover_sends_its_method_and_the_limit(rsps):
     assert sent["discover_by"] == "keyword"
     assert sent["limit_per_input"] == "3"
     assert json.loads(rsps.calls[0].request.body) == [CABLE]
-    assert reply["scraper"] == {"id": AMAZON, "method": "discover_by_keyword"}
+    assert reply["scraper"] == KEYWORD
     assert reply["count"] == 3 and len(reply["records"]) == 3
-    assert reply["note"] == "Returned 3 records, the limit. Ask for a higher limit to get more."
+    assert reply["note"] == (
+        "Returned 3 records, the limit. More may exist. A new run that asks for more is "
+        "billed again."
+    )
 
 
 def test_the_default_limit_is_the_tools_default_limit(rsps):
@@ -165,7 +179,10 @@ def test_more_rows_than_the_limit_are_cut_to_the_limit(rsps):
     reply = run(scraper=KEYWORD, params=CABLE, limit=2)
 
     assert reply["count"] == 2 and len(reply["records"]) == 2
-    assert reply["note"] == "Returned 2 records, the limit. Ask for a higher limit to get more."
+    assert reply["note"] == (
+        "Bright Data returned 3 records, and the reply holds the first 2, the limit. Getting "
+        "the others takes a new run, which is billed again."
+    )
 
 
 def test_fields_are_asked_of_bright_data_and_nothing_else_is_kept(rsps):
@@ -228,7 +245,8 @@ def test_running_then_still_running_then_ready(rsps):
         "count": 0,
         "records": [],
     }
-    assert list(done) == ["status", "job_id", "note", "count", "records"]
+    # The job holds exactly 3 records, so there is no note about the limit.
+    assert list(done) == ["status", "job_id", "count", "records"]
     assert done["status"] == "done" and done["job_id"] == JOB
     assert done["count"] == 3
     asins = [record["asin"] for record in done["records"]]
@@ -238,12 +256,32 @@ def test_running_then_still_running_then_ready(rsps):
     assert [query(call) for call in rsps.calls[1:]] == [{"format": "json"}] * 2
 
 
-def test_a_pickup_names_the_scraper_only_when_the_caller_repeats_it(rsps):
+@pytest.mark.parametrize(
+    "extra",
+    [{"scraper": KEYWORD}, {"params": CABLE}, {"scraper": KEYWORD, "params": CABLE}],
+)
+def test_a_job_id_with_a_scraper_or_params_is_refused_before_any_request(rsps, extra):
+    # Otherwise the old job's records would come back as the answer to the new params.
     serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
 
-    reply = run(job_id=JOB, scraper=KEYWORD)
+    result = BrightDataRunScraper().invoke(dict(extra, job_id=JOB, limit=3))
 
-    assert reply["scraper"] == {"id": AMAZON, "method": "discover_by_keyword"}
+    assert result == (
+        "job_id picks up a job that was already started, so it comes alone: this call has "
+        "scraper or params too. Call again with job_id alone, or leave job_id out to start a "
+        "run. Nothing was run."
+    )
+    assert len(rsps.calls) == 0
+
+
+def test_empty_values_next_to_a_job_id_are_taken_as_left_out(rsps):
+    # Models often send empty values for the inputs they do not use.
+    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
+
+    reply = run(job_id=JOB, scraper="", params={"keyword": "  ", "domain": None}, limit=3)
+
+    assert reply["status"] == "done" and reply["count"] == 3
+    assert "scraper" not in reply
     assert len(rsps.calls) == 1 and rsps.calls[0].request.method == "GET"
 
 
@@ -267,8 +305,8 @@ def test_a_limit_under_what_the_job_holds_says_how_to_get_the_rest(rsps):
 
     assert reply["records"] == [{"asin": "B088NRLMPV"}, {"asin": "B0DDQ9HSRJ"}]
     assert reply["note"] == (
-        "Returned 2 records, the limit. The job holds 3: call again with this job_id and a "
-        "higher limit to get more."
+        'Returned 2 of the 3 records this job holds. Call again with job_id "sd_example" and '
+        "limit 3 to get them all: asking for the records of a job again is free."
     )
 
 
@@ -320,6 +358,19 @@ def test_a_job_with_no_records_to_give_is_failed_with_bright_datas_reason(rsps, 
     assert reply["count"] == 0 and reply["records"] == []
 
 
+def test_a_400_at_pickup_that_is_not_about_the_job_is_not_the_job_failing(rsps):
+    # The one 400 recorded from this endpoint. It refuses the request, not the job.
+    serve(rsps, SAID["fields on a job download"], responses.GET, SNAPSHOT)
+
+    result = BrightDataRunScraper(wait_seconds=0).invoke({"job_id": JOB})
+
+    assert result == (
+        "Could not get the records of job sd_example (Bright Data replied: HTTP 400: "
+        '{"validation_errors":["\\"custom_output_fields\\" is not allowed"]}).'
+    )
+    assert not result.startswith("{")
+
+
 @pytest.mark.parametrize("state", ["failed", "canceled"])
 def test_a_job_that_bright_data_ended_is_failed(rsps, state):
     # Written by hand, in the shape of the recorded "snapshot running" reply.
@@ -342,16 +393,60 @@ def test_a_job_id_that_is_not_plain_is_never_put_in_an_address(rsps, job_id):
 
 def test_a_pickup_that_gets_no_answer_says_the_job_is_not_lost(rsps):
     rsps.add(responses.GET, SNAPSHOT, body=requests.exceptions.ReadTimeout("slow"))
-    rsps.add(responses.GET, SNAPSHOT, body="Bad Gateway", status=502)
+    rsps.add(responses.GET, SNAPSHOT, body=requests.exceptions.ConnectionError("reset"))
     tool = BrightDataRunScraper()
 
     assert tool.invoke({"job_id": JOB}) == (
         "Bright Data sent no reply about job sd_example in 60 seconds. The job is not lost: "
-        "call again with the same job_id."
+        "asking again with the same job_id is free."
     )
     assert tool.invoke({"job_id": JOB}) == (
-        "Could not get the records of job sd_example (Bright Data replied: HTTP 502: Bad Gateway)."
+        "Could not reach Bright Data to ask about job sd_example (ConnectionError). The job is "
+        "not lost: asking again with the same job_id is free."
     )
+
+
+@pytest.mark.parametrize("status", [429, 500, 502, 503, 504])
+def test_a_pickup_that_gets_a_server_error_says_the_job_is_not_lost(rsps, status):
+    # The recorded HTTP 500 of this API stands in: no 429, 502, 503 or 504 to a pickup is
+    # recorded, so its status is changed here. The body is Bright Data's own text.
+    recorded = SAID["unknown field name"]
+    serve(rsps, dict(recorded, status=status), responses.GET, SNAPSHOT)
+
+    result = BrightDataRunScraper().invoke({"job_id": JOB})
+
+    assert result == (
+        f"Could not get the records of job sd_example (Bright Data replied: HTTP {status}: "
+        "Invalid custom output fields: \"no_such_field_zz\" doesn't exist in output schema). "
+        "The job is not lost: asking again with the same job_id is free."
+    )
+    assert len(rsps.calls) == 1 and rsps.calls[0].request.method == "GET"
+
+
+def test_a_pickup_told_not_ready_is_running(rsps, clock):
+    # Bright Data's docs give 409 "Snapshot is not ready for download"; none is recorded.
+    # The recorded not-ready reply of this endpoint stands in, with its status changed.
+    serve(rsps, dict(OLDER_JOBS["snapshot running"], status=409), responses.GET, SNAPSHOT)
+
+    reply = run(BrightDataRunScraper(wait_seconds=0), job_id=JOB)
+
+    assert reply["status"] == "running" and reply["job_id"] == JOB
+    assert reply["note"] == (
+        'The job is still running. Call this tool again in about 30 seconds with job_id '
+        '"sd_example".'
+    )
+
+
+def test_a_job_that_answers_not_ready_while_waited_for_is_waited_for(rsps, clock):
+    # As above: the recorded not-ready reply with the status 409 of the docs.
+    serve(rsps, dict(OLDER_JOBS["snapshot running"], status=409), responses.GET, SNAPSHOT)
+    serve(rsps, OLDER_JOBS["progress ready"], responses.GET, PROGRESS)
+    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
+
+    reply = run(job_id=JOB, limit=3)
+
+    assert reply["status"] == "done" and reply["count"] == 3
+    assert clock.slept == [5]
 
 
 # Requests that Bright Data refuses. Nothing runs, and the message names what to change.
@@ -412,7 +507,8 @@ def test_an_unknown_method_lists_the_methods_the_scraper_has(rsps):
     )
 
 
-def test_an_unknown_field_name_is_reported_plainly(rsps):
+def test_an_unknown_field_name_points_to_the_names_the_search_shows(rsps):
+    # No search ran in this process, so the field names are not in memory.
     serve(rsps, SAID["unknown field name"])
 
     result = BrightDataRunScraper().invoke(
@@ -422,9 +518,35 @@ def test_an_unknown_field_name_is_reported_plainly(rsps):
     assert result == (
         "fields names a field that gd_l1vikfnt1wgvvqz95w/collect_by_url does not return "
         '(Bright Data replied: HTTP 500: Invalid custom output fields: "no_such_field_zz" '
-        "doesn't exist in output schema). Bright Data does not list the valid names: leave "
-        "fields out to get every field. Nothing was run."
+        'doesn\'t exist in output schema). Take the names for fields from "returns" of this '
+        "scraper in the brightdata_search_scrapers result. Nothing was run."
     )
+    assert "leave fields out" not in result
+    # A refusal of the fields: nothing ran, so there is no word of a bill.
+    assert "billed" not in result
+    assert len(rsps.calls) == 1
+
+
+def test_an_unknown_field_name_lists_the_fields_the_scraper_returns(rsps):
+    # The LinkedIn company entry of the full catalogue, as Bright Data published it on
+    # 2026-12-02. A search loads it; the run tool then names the fields from memory.
+    rsps.add(responses.GET, FULL_CATALOGUE, json=[CATALOGUE_ENTRY[LINKEDIN]])
+    BrightDataSearchScrapers().invoke({"query": "linkedin company"})
+    serve(rsps, SAID["unknown field name"])
+
+    result = BrightDataRunScraper().invoke(
+        {"scraper": LINKEDIN, "params": COMPANY, "fields": ["name", "no_such_field_zz"]}
+    )
+
+    outputs = CATALOGUE_ENTRY[LINKEDIN]["scrapers"]["collect_by_url"]["output_fields"]
+    expected = [field["name"] for field in outputs]
+    assert result.endswith(
+        f"The fields it returns are: {', '.join(expected)}. Not among them: no_such_field_zz. "
+        "Nothing was run."
+    )
+    assert "name, " in result and "followers" in result
+    # The run tool sent no request for the catalogue: only the search did.
+    assert [call.request.method for call in rsps.calls] == ["GET", "POST"]
 
 
 def test_a_wrong_key_carries_bright_datas_reply_and_nothing_else(rsps):
@@ -507,6 +629,55 @@ def test_a_failed_row_at_pickup_has_no_made_up_input(rsps):
     assert reply["errors"] == [{"code": "dead_page", "message": "HTTP 404 - dead page"}]
 
 
+def stopped_page(reply):
+    """A recorded reply whose failed row is turned into the row of a page Bright Data
+    stopped. No raw aborted_page row is recorded: two saved real tool replies of Walmart
+    discover_by_keyword (2026-12-02) show its code and text, "aborted_page" and "Crawl
+    aborted on job cancel", and the rest of the row is the recorded dead page row."""
+    rows = json.loads(reply["body"])
+    for row in rows:
+        if row.get("error_code"):
+            row["error_code"] = "aborted_page"
+            row["error"] = "Crawl aborted on job cancel"
+    return dict(reply, body=json.dumps(rows))
+
+
+def test_a_page_bright_data_stopped_is_not_a_failure_when_records_came_back(rsps):
+    serve(rsps, stopped_page(SAID["one good and one dead with fields"]), responses.GET, SNAPSHOT)
+
+    reply = run(job_id=JOB)
+
+    assert reply["status"] == "done" and reply["count"] == 1
+    assert "errors" not in reply
+    assert reply["note"] == "Bright Data stopped 1 page before it was read (code aborted_page)."
+
+
+def test_a_stopped_page_next_to_a_failed_one_is_counted_apart(rsps):
+    # The recording above with its failed row twice: once as it was recorded, once turned
+    # into a stopped page.
+    rows = json.loads(SAID["one good and one dead with fields"]["body"])
+    stopped = json.loads(stopped_page(SAID["one good and one dead with fields"])["body"])[1]
+    rsps.add(responses.GET, SNAPSHOT, json=rows + [stopped], status=200)
+
+    reply = run(job_id=JOB)
+
+    assert reply["note"] == (
+        "1 of 3 rows failed. See errors. Bright Data stopped 1 page before it was read "
+        "(code aborted_page)."
+    )
+    assert reply["errors"] == [{"code": "dead_page", "message": "HTTP 404 - dead page"}]
+
+
+def test_only_stopped_pages_and_no_record_is_failed(rsps):
+    rows = json.loads(stopped_page(SAID["one good and one dead with fields"])["body"])[1:]
+    rsps.add(responses.GET, SNAPSHOT, json=rows, status=200)
+
+    reply = run(job_id=JOB)
+
+    assert reply["status"] == "failed"
+    assert reply["errors"] == [{"code": "aborted_page", "message": "Crawl aborted on job cancel"}]
+
+
 def test_an_empty_reply_is_done_with_no_records(rsps):
     # Written by hand: a search that finds nothing.
     rsps.add(responses.POST, SCRAPE, body="[]", status=200, content_type="application/json")
@@ -525,7 +696,8 @@ def test_a_reply_that_is_not_json_is_an_error(rsps):
 
     assert result == (
         "Could not read the records of gd_l1vikfnt1wgvvqz95w/collect_by_url: the reply is not "
-        "a JSON list (Bright Data replied: HTTP 200: <html>oops</html>)."
+        "a JSON list (Bright Data replied: HTTP 200: <html>oops</html>). The run very likely "
+        "finished and may be billed. Calling again starts a new paid run."
     )
 
 
@@ -560,20 +732,78 @@ def test_a_limit_under_1_is_refused(rsps, limit):
     assert len(rsps.calls) == 0
 
 
-@pytest.mark.parametrize("params", [None, {}])
-def test_empty_params_are_refused_before_any_request(rsps, params):
-    # A method with no required input accepts an empty input, and bills for it.
+@pytest.mark.parametrize(
+    "params",
+    [None, {}, {"upc": ""}, {"upc": None}, {"keyword": "   "}, {"upc": " ", "zipcode": None}],
+)
+def test_params_that_hold_no_value_are_refused_before_any_request(rsps, params):
+    # A method with no required input accepts an input that holds nothing, and bills for it.
     args = {"scraper": f"{AMAZON}/discover_by_upc"}
     if params is not None:
         args["params"] = params
 
     result = BrightDataRunScraper().invoke(args)
 
-    assert result.startswith(
-        "params is empty. Give the values gd_l7q7dkf244hwjntr0/discover_by_upc needs"
+    assert result == (
+        'params holds no value. Give a value for each name in "params" of the '
+        "gd_l7q7dkf244hwjntr0/discover_by_upc option of brightdata_search_scrapers, or, when "
+        '"params" is [], for at least one name in its "optional". Nothing was run.'
     )
-    assert result.endswith("Nothing was run.")
     assert len(rsps.calls) == 0
+
+
+def test_an_option_with_no_required_input_names_the_inputs_it_takes(rsps):
+    # The Amazon products entry of the full catalogue (2026-12-02): discover_by_upc lists
+    # upc, zipcode and all_variations, none of them required, so its "params" is [].
+    rsps.add(responses.GET, FULL_CATALOGUE, json=[CATALOGUE_ENTRY[AMAZON]])
+    found = json.loads(BrightDataSearchScrapers().invoke({"query": "amazon products"}))
+    option = next(o for o in found["results"][0]["options"] if o["scraper"].endswith("_upc"))
+
+    # The recipe, word for word: a value for each name in "params".
+    result = BrightDataRunScraper().invoke(
+        {"scraper": option["scraper"], "params": {name: "x" for name in option["params"]}}
+    )
+
+    assert option["params"] == [] and option["optional"] == ["upc", "zipcode", "all_variations"]
+    assert result == (
+        "params holds no value. gd_l7q7dkf244hwjntr0/discover_by_upc has no required input. "
+        "Give a value for at least one of its inputs: upc, zipcode, all_variations. "
+        "Nothing was run."
+    )
+    assert [call.request.method for call in rsps.calls] == ["GET"]
+
+
+def test_a_missing_required_input_is_named_from_the_catalogue(rsps):
+    rsps.add(responses.GET, FULL_CATALOGUE, json=[CATALOGUE_ENTRY[WALMART]])
+    BrightDataSearchScrapers().invoke({"query": "walmart"})
+
+    result = BrightDataRunScraper().invoke(
+        {"scraper": f"{WALMART}/discover_by_keyword", "params": {"keyword": ""}}
+    )
+
+    assert result == (
+        "params holds no value. gd_l95fol7l1ru6rlo116/discover_by_keyword needs: keyword, "
+        "domain. Nothing was run."
+    )
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), datetime.date(2026, 12, 2), {1, 2}])
+def test_a_value_that_cannot_be_sent_as_json_is_refused_before_any_request(rsps, value):
+    result = BrightDataRunScraper().invoke(
+        {"scraper": KEYWORD, "params": {"keyword": "usb c cable", "zipcode": value}}
+    )
+
+    assert result == (
+        'The value of "zipcode" in params cannot be sent as JSON (NaN, infinity, a date or '
+        "another value JSON has no form for). Nothing was sent, so nothing was run."
+    )
+    assert len(rsps.calls) == 0
+
+
+def test_a_job_id_alone_needs_no_scraper(rsps):
+    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
+
+    assert run(job_id=JOB, limit=3)["count"] == 3
 
 
 def test_a_call_with_nothing_to_do_is_refused(rsps):
@@ -603,11 +833,28 @@ def test_a_scraper_that_is_not_a_handle_is_refused_before_any_request(rsps, scra
     assert len(rsps.calls) == 0
 
 
-@pytest.mark.parametrize("fields", [["title|asin"], [""], ["title", "  "]])
+@pytest.mark.parametrize("fields", [["title|asin"], [""], ["title", "  "], [".asin"]])
 def test_field_names_that_cannot_be_sent_are_refused(rsps, fields):
     result = BrightDataRunScraper().invoke({"scraper": KEYWORD, "params": CABLE, "fields": fields})
 
     assert result.startswith("fields must be a list of field names.")
+    assert len(rsps.calls) == 0
+
+
+@pytest.mark.parametrize(
+    "name, top", [("buybox_prices.final_price", "buybox_prices"), ("about.updated_on", "about")]
+)
+def test_a_dotted_field_name_is_refused_with_the_top_level_name(rsps, name, top):
+    # The tool keeps fields by their top-level name, so a nested one would be dropped.
+    # No top-level name has a dot: 0 of 42,047 output field names in Bright Data's
+    # catalogue of 2026-10-12, and 0 in the recorded full catalogue.
+    for args in ({"scraper": KEYWORD, "params": CABLE}, {"job_id": JOB}):
+        result = BrightDataRunScraper().invoke(dict(args, fields=["title", name]))
+
+        assert result == (
+            f'fields takes top-level field names only. Got "{name}": ask for "{top}" '
+            "instead, and read the value inside it. Nothing was run."
+        )
     assert len(rsps.calls) == 0
 
 
@@ -639,7 +886,8 @@ def test_a_search_result_can_be_passed_on_as_it_is(rsps):
     found = json.loads(BrightDataSearchScrapers().invoke({"query": "walmart"}))
     hit = found["results"][0]
     option = next(o for o in hit["options"] if o["scraper"].endswith("/discover_by_keyword"))
-    values = {"keyword": "coca cola 12 pack", "domain": "walmart.com"}
+    # Bright Data refuses a domain without https:// in front: it must be a URL.
+    values = {"keyword": "coca cola 12 pack", "domain": "https://www.walmart.com"}
     reply = run(
         scraper=option["scraper"],
         params={name: values[name] for name in option["params"]},
@@ -652,7 +900,7 @@ def test_a_search_result_can_be_passed_on_as_it_is(rsps):
         "optional": ["all_variations"],
     }
     assert hit["returns"][:2] == ["url", "final_price"]
-    assert reply["scraper"] == {"id": WALMART, "method": "discover_by_keyword"}
+    assert reply["scraper"] == option["scraper"]
     assert json.loads(rsps.calls[-1].request.body) == [values]
     # The names in "returns" go to Bright Data as they are.
     assert query(rsps.calls[-1])["custom_output_fields"] == "url|final_price"
@@ -675,6 +923,102 @@ def test_every_record_comes_back_whole_however_long_the_reply(rsps):
 
 def test_the_reply_has_no_length_setting():
     assert "max_output_chars" not in BrightDataRunScraper.model_fields
+
+
+def test_a_lone_surrogate_in_a_record_becomes_a_replacement_character(rsps):
+    # No recorded record holds one. The recorded "job ready" reply stands in, with half of
+    # an emoji (an escape JSON allows) put at the end of its first title, as a scraper that
+    # cuts text by length could send it.
+    body = SAID["job ready"]["body"].replace(
+        '"title": "Anker USB C to USB C Cable', '"title": "\\ud83d Anker USB C to USB C Cable', 1
+    )
+    assert body != SAID["job ready"]["body"]
+    rsps.add(responses.GET, SNAPSHOT, body=body, status=200, content_type="application/json")
+
+    text = BrightDataRunScraper().invoke({"job_id": JOB, "limit": 3})
+
+    assert text.encode("utf-8")
+    reply = json.loads(text)
+    assert reply["records"][0]["title"].startswith("� Anker USB C")
+
+
+# What the limit left out, and what getting it costs.
+
+
+def test_a_collect_says_the_limit_only_trimmed_the_reply(rsps):
+    # No collect reply with more than one record is recorded. The recorded discover reply
+    # (3 records, same endpoint, same row shape) stands in for a collect that gave 3.
+    serve(rsps, SAID["discover with fields"])
+
+    reply = run(scraper=f"{LINKEDIN}/collect_by_url", params=COMPANY, limit=1)
+
+    # For a collect the limit is not sent: Bright Data collects every record of the URL.
+    assert "limit_per_input" not in query(rsps.calls[0])
+    assert reply["count"] == 1
+    assert reply["note"] == (
+        "Bright Data collected 3 records for this input, and the reply holds the first "
+        "record: for collect_by_url, limit only trims the reply. Getting the others takes a "
+        "new run, which is billed again."
+    )
+
+
+def test_a_collect_with_no_more_records_than_the_limit_has_no_note(rsps):
+    serve(rsps, SAID["collect done"])
+
+    reply = run(scraper=f"{LINKEDIN}/collect_by_url", params=COMPANY, limit=1)
+
+    assert reply["count"] == 1 and "note" not in reply
+
+
+def test_a_picked_up_job_that_holds_exactly_the_limit_has_no_note(rsps):
+    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
+
+    reply = run(job_id=JOB, limit=3)
+
+    assert reply["count"] == 3 and "note" not in reply
+
+
+def test_one_record_at_the_limit_is_one_record(rsps):
+    # The recorded one-record reply stands in for a discover that gave one record.
+    serve(rsps, SAID["collect with limit_per_input and fields"])
+
+    reply = run(scraper=KEYWORD, params=CABLE, limit=1)
+
+    assert reply["note"] == (
+        "Returned 1 record, the limit. More may exist. A new run that asks for more is billed "
+        "again."
+    )
+
+
+def test_the_notes_never_ask_for_a_limit_over_max_limit(rsps):
+    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
+    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
+    serve(rsps, SAID["discover with fields"])
+    tool = BrightDataRunScraper(max_limit=2)
+
+    under = run(tool, job_id=JOB, limit=1)
+    at = run(tool, job_id=JOB, limit=2)
+    started = run(tool, scraper=KEYWORD, params=CABLE, limit=2)
+
+    assert under["note"] == (
+        'Returned 1 of the 3 records this job holds. Call again with job_id "sd_example" and '
+        "limit 2 to get more: asking for the records of a job again is free. This tool returns "
+        "2 at most."
+    )
+    assert at["note"] == (
+        "Returned 2 of the 3 records this job holds. 2 is the most this tool returns in one call."
+    )
+    assert started["note"] == (
+        "Bright Data returned 3 records, and the reply holds the first 2, the limit. Getting "
+        "the others takes a new run, which is billed again."
+    )
+
+
+def test_no_note_asks_for_a_new_paid_run():
+    source = Path(run_module.__file__).read_text("utf-8")
+
+    assert "Ask for a higher limit" not in source
+    assert "higher limit" not in source
 
 
 # The paid request is sent once, whatever happens.
@@ -712,6 +1056,37 @@ def test_a_run_that_gets_no_reply_warns_that_it_may_be_billed(rsps):
     )
 
 
+@pytest.mark.parametrize("status", [500, 502, 503, 504])
+def test_a_server_error_to_the_paid_request_warns_that_it_may_be_billed(rsps, status):
+    # No such reply to this request is recorded. The recorded "wrong key" reply of the same
+    # endpoint stands in, with its status changed; its text matches no known refusal.
+    serve(rsps, dict(OLDER_ERRORS["wrong key"], status=status))
+
+    result = BrightDataRunScraper().invoke({"scraper": KEYWORD, "params": CABLE})
+
+    assert result == (
+        f"Could not run gd_l7q7dkf244hwjntr0/discover_by_keyword (Bright Data replied: HTTP "
+        f"{status}: Invalid credentials). The job may have started and may be billed, and its "
+        "job_id is not known. The request was not sent again: calling again starts a new paid "
+        "run."
+    )
+    assert len(posts(rsps)) == 1
+
+
+def test_a_running_reply_with_no_job_id_warns_that_it_may_be_billed(rsps):
+    # The recorded 202, without its snapshot id.
+    recorded = SAID["discover still running"]
+    body = json.loads(recorded["body"])
+    del body["snapshot_id"]
+    serve(rsps, dict(recorded, body=json.dumps(body)))
+
+    result = BrightDataRunScraper().invoke({"scraper": KEYWORD, "params": CABLE})
+
+    assert result.startswith("gd_l7q7dkf244hwjntr0/discover_by_keyword is still running, but")
+    assert result.endswith("The job may be billed. Calling again starts a new paid run.")
+    assert len(rsps.calls) == 1
+
+
 def test_a_success_is_one_request(rsps):
     serve(rsps, SAID["collect done"])
 
@@ -746,7 +1121,8 @@ REFUSALS = [
 
 @pytest.mark.parametrize("name", [name for name in SAID if name != "_note"])
 def test_the_key_is_in_no_reply(rsps, name):
-    method = responses.GET if name in ("job ready", "unknown job") else responses.POST
+    # A recording with no request body is the reply to a GET: a pickup.
+    method = responses.GET if SAID[name]["sent"]["body"] is None else responses.POST
     serve(rsps, SAID[name], method, SNAPSHOT if method == responses.GET else SCRAPE)
     tool = BrightDataRunScraper(bright_data_api_key=SECRET)
     args = {"job_id": JOB} if method == responses.GET else {"scraper": KEYWORD, "params": CABLE}
@@ -777,7 +1153,11 @@ def test_the_key_is_in_no_error_when_the_request_breaks(rsps, failure):
         with pytest.raises(ToolException) as error:
             tool.invoke(args)
         assert SECRET not in str(error.value)
-        assert SECRET not in repr(error.value.__cause__)
+        # What a log that prints the traceback shows, causes included.
+        printed = traceback.format_exception(
+            type(error.value), error.value, error.value.__traceback__
+        )
+        assert SECRET not in "".join(printed)
 
 
 def test_every_request_goes_to_bright_datas_api_only(rsps):
@@ -806,6 +1186,33 @@ def test_the_model_sees_five_optional_inputs():
 
     assert list(fields) == ["scraper", "params", "limit", "fields", "job_id"]
     assert not [name for name, field in fields.items() if field.is_required()]
+
+
+def params_objects(tool_schema):
+    """The object schemas that "params" may take, in an OpenAI tool schema."""
+    params = tool_schema["function"]["parameters"]["properties"]["params"]
+    shapes = params.get("anyOf") or [params]
+    return [shape for shape in shapes if shape.get("type") == "object"]
+
+
+def test_under_strict_tool_calling_params_can_hold_no_key():
+    # Why the README and the class docstring say not to bind this tool with strict=True:
+    # LangChain turns the free-form params into an object that allows no keys, so the
+    # model could not start a run. Built offline; nothing is sent.
+    tool = BrightDataRunScraper()
+
+    (strict,) = params_objects(convert_to_openai_tool(tool, strict=True))
+    (default,) = params_objects(convert_to_openai_tool(tool))
+
+    # No key is named under strict, and langchain-core 1.x allows no other key either.
+    # (Some 0.3 releases leave the object open, which strict mode does not accept.)
+    assert not strict.get("properties")
+    if int(version("langchain-core").split(".")[0]) >= 1:
+        assert strict["additionalProperties"] is False
+    assert default.get("additionalProperties", True) is not False
+    docs = (Path(__file__).parents[2] / "README.md").read_text("utf-8")
+    for text in (BrightDataRunScraper.__doc__, docs):
+        assert "strict=True" in text and "ToolStrategy" in text
 
 
 def test_creating_the_tool_sends_no_request(rsps):
@@ -843,7 +1250,7 @@ def test_a_slow_job_is_waited_for_and_its_records_come_back_in_the_same_call(rsp
 
     assert list(reply) == ["scraper", "status", "job_id", "note", "count", "records"]
     assert reply["status"] == "done" and reply["job_id"] == JOB and reply["count"] == 3
-    assert reply["scraper"] == {"id": AMAZON, "method": "discover_by_keyword"}
+    assert reply["scraper"] == KEYWORD
     assert urls(rsps) == [
         ("POST", "v3"),
         ("GET", "progress"),

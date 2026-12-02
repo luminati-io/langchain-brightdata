@@ -478,4 +478,5 @@ class BrightDataWebScraperAPI(BaseTool):
         except Exception as e:
             if isinstance(e, ToolException):
                 raise e
-            raise ToolException(f"Error extracting data: {e}")
+            # The key is taken out of the message, and out of the cause when it is there.
+            raise self.api_wrapper._tool_error(f"Error extracting data: {e}", e)

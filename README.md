@@ -194,7 +194,7 @@ The first search downloads the full catalogue, [scrapers-full.json](https://docs
 
 ### BrightDataRunScraper
 
-Run a ready-made scraper and get its records. Search first, then run: copy the `scraper` of the option you want, and give a value for each name in its `params`. To keep only some fields, take their names from the `returns` of the search result.
+Run a ready-made scraper and get its records. Search first, then run: copy the `scraper` of the option you want, and give a value for each name in its `params` (when `params` is `[]`, for at least one name in its `optional`). To keep only some fields, take their names from the `returns` of the search result.
 
 ```python
 import json
@@ -209,7 +209,7 @@ option = next(o for o in options if o["scraper"].endswith("/discover_by_keyword"
 run_scraper = BrightDataRunScraper()
 answer = run_scraper.invoke({
     "scraper": option["scraper"],
-    "params": {"keyword": "coca cola 12 pack", "domain": "walmart.com"},
+    "params": {"keyword": "coca cola 12 pack", "domain": "https://www.walmart.com"},
     "limit": 3,
     "fields": ["product_name", "final_price", "url"],
 })
@@ -218,7 +218,7 @@ answer = run_scraper.invoke({
 The answer is one JSON string:
 
 ```json
-{"scraper": {"id": "gd_l95fol7l1ru6rlo116", "method": "discover_by_keyword"}, "status": "done", "note": "Returned 3 records, the limit. Ask for a higher limit to get more.", "count": 3, "records": [{"product_name": "...", "final_price": 0, "url": "..."}]}
+{"scraper": "gd_l95fol7l1ru6rlo116/discover_by_keyword", "status": "done", "note": "Returned 3 records, the limit. More may exist. A new run that asks for more is billed again.", "count": 3, "records": [{"product_name": "...", "final_price": 0, "url": "..."}]}
 ```
 
 `status` is one of three:
@@ -227,9 +227,13 @@ The answer is one JSON string:
 - `running`: the job needs more time. The tool waits for a slow job, up to `wait_seconds` in one call, and answers `running` only when that time is used up. The answer holds a `job_id`. Call the tool again with it, and that call waits again: `run_scraper.invoke({"job_id": "sd_...", "limit": 3, "fields": [...]})`. Picking a job up is free.
 - `failed`: no record came back. `note` or `errors` says why.
 
-A page that could not be read is listed in `errors` as `{"input", "code", "message"}`, for example with the code `dead_page`. It is never among the records.
+A page that could not be read is listed in `errors` as `{"input", "code", "message"}`, for example with the code `dead_page`. It is never among the records. A page that Bright Data stopped before reading it (`aborted_page`) is only mentioned in `note` when other records came back.
 
-Bright Data bills the Web Scraper API per record. So the request that starts a run is sent once and never retried, one call takes one input, and empty `params` are refused before anything is sent. A request that Bright Data refuses (a missing input, an unknown scraper, an unknown field) comes back as a sentence that names what to change, and nothing is run.
+`scraper` in the answer has the form the input takes, `<dataset_id>/<method>`.
+
+Bright Data bills the Web Scraper API per record. So the request that starts a run is sent once and never retried, one call takes one input, and `params` that hold no value (empty, or only `None` and blank text) are refused before anything is sent. A request that Bright Data refuses (a missing input, an unknown scraper, an unknown field) comes back as a sentence that names what to change, and nothing is run. For an unknown field the sentence lists the fields the scraper returns, when a `BrightDataSearchScrapers` in the same process has loaded the catalogue.
+
+`limit` works in two ways. For a `discover_by_` method it is sent to Bright Data, which collects and bills that many records at most. For `collect_by_url` Bright Data collects every record of the URL, and `limit` only trims the answer: when it left records out, `note` says so, and that getting them takes a new run, which is billed again. An answer that holds a `job_id` is different: calling again with that `job_id` and a higher `limit` (up to `max_limit`) is free.
 
 #### Parameters
 
@@ -237,11 +241,22 @@ Bright Data bills the Web Scraper API per record. So the request that starts a r
 |-----------|------|---------|-------------|
 | `scraper` | str | none | `<dataset_id>/<method>`, as `BrightDataSearchScrapers` returns it. A dataset id alone means `collect_by_url` |
 | `params` | dict | none | The inputs of that option, by name. One input per call |
-| `limit` | int | `default_limit` | The most records to return |
-| `fields` | list of str | all | Keep only these fields of each record. The search result's `returns` names them |
-| `job_id` | str | none | Pick up a job that was still running. `scraper` and `params` are not needed |
+| `limit` | int | `default_limit` | The most records to return. For `discover_by_` methods also the most Bright Data collects; for `collect_by_url` it only trims the answer |
+| `fields` | list of str | all | Keep only these fields of each record, by their top-level names. The search result's `returns` names them |
+| `job_id` | str | none | Pick up a job that was still running. Give it alone: with `scraper` or `params` the call is refused |
 
 Set these when creating the tool: `default_limit` (10), `max_limit` (1000, a higher `limit` is refused) and `wait_seconds` (120, how long one call waits for a slow job; 0 answers `running` at once). Every record comes back whole: the answer is never cut to a length, so use `limit` and `fields` to keep it small.
+
+#### Strict tool calling
+
+`params` is a free-form object, and a strict tool schema cannot carry one: LangChain turns it into an object that allows no keys, so the model cannot start a run. Do not bind this tool with `strict=True`. `create_agent(model, tools, response_format=Schema)` turns strict on by itself for OpenAI chat models, so pass the schema as a `ToolStrategy` there:
+
+```python
+from langchain.agents import create_agent
+from langchain.agents.structured_output import ToolStrategy
+
+agent = create_agent(model, [BrightDataSearchScrapers(), BrightDataRunScraper()], response_format=ToolStrategy(Answer))
+```
 
 ---
 

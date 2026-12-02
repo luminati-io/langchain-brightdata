@@ -225,7 +225,8 @@ class BrightDataSERP(BaseTool):
         except Exception as e:
             if isinstance(e, ToolException):
                 raise e
+            # The key is taken out of the message, and out of the cause when it is there.
             if isinstance(e, ValueError):
                 # Already a full message: what failed, why, and what to do next.
-                raise ToolException(str(e))
-            raise ToolException(f"Error performing search for '{query}': {e}")
+                raise self.api_wrapper._tool_error(str(e), e)
+            raise self.api_wrapper._tool_error(f"Error performing search for '{query}': {e}", e)

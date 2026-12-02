@@ -58,11 +58,11 @@
     },
     "BrightDataRunScraper": {
       "name": "brightdata_run_scraper",
-      "description": "Run one of Bright Data's ready-made scrapers and get its records as JSON. Use brightdata_search_scrapers first: copy the \"scraper\" of the option you want, and give a value for each name in its \"params\". One input per call. Take the names for \"fields\" from the \"returns\" of the search result. Records are paid for, so ask for no more than you need. The tool waits for a slow job to finish. If the answer still has status \"running\" and a job_id, call again with that job_id: that call waits for the job again.",
+      "description": "Run one of Bright Data's ready-made scrapers and get its records as JSON. Use brightdata_search_scrapers first: copy the \"scraper\" of the option you want, and give a value for each name in its \"params\" (when \"params\" is [], for at least one name in its \"optional\"). One input per call. Take the names for \"fields\" from the \"returns\" of the search result. Records are paid for, so ask for no more than you need. The tool waits for a slow job to finish. If the answer still has status \"running\" and a job_id, call again with that job_id: that call waits for the job again.",
       "args": {
         "scraper": "Which scraper to run, copied from brightdata_search_scrapers: \"<dataset_id>/<method>\", for example \"gd_l95fol7l1ru6rlo116/discover_by_keyword\".",
-        "params": "The values that option needs, by name, for example {\"keyword\": \"coca cola 12 pack\", \"domain\": \"walmart.com\"}. One input per call.",
-        "limit": "The most records to return. Each record is paid for.",
+        "params": "The values that option needs, by name, for example {\"keyword\": \"coca cola 12 pack\", \"domain\": \"https://www.walmart.com\"}. One input per call.",
+        "limit": "The most records to return. For a discover_by_ method it is also how many Bright Data collects, and each record is paid for. For collect_by_url it only trims the reply: Bright Data collects every record of the URL.",
         "fields": "Keep only these fields of each record.",
         "job_id": "Pick up a job that was still running. Give it alone, without scraper and params."
       },
