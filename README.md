@@ -178,13 +178,13 @@ search_scrapers = BrightDataSearchScrapers()
 found = search_scrapers.invoke({"query": "amazon products", "limit": 1})
 ```
 
-Use 1 to 3 simple keywords: a site name and a data type. The answer is one JSON string, best match first (shortened here to the first 6 of the 107 field names and one of the five options):
+Use 1 to 3 simple keywords: a site name and a data type. Successful answers are one JSON string, best match first; errors are a plain sentence. Here one is shortened to the first 6 of the 107 field names and one of the five options:
 
 ```json
 {"query": "amazon products", "results": [{"name": "Amazon products", "site": "amazon.com", "returns": ["title", "seller_name", "brand", "description", "initial_price", "currency"], "options": [{"scraper": "gd_l7q7dkf244hwjntr0/discover_by_keyword", "params": ["keyword"], "optional": ["zipcode", "all_variations"]}]}], "unmatched_words": []}
 ```
 
-Each scraper has one option per way of collecting. `scraper` is what `BrightDataRunScraper` takes, `params` names the inputs that option needs, and `optional` names the ones it also accepts. `returns` names every field of the scraper's records, names only, in the catalogue's order; these are the names `fields` of `BrightDataRunScraper` takes. When the methods of a scraper list different fields, those of `collect_by_url` are shown. `unmatched_words` holds the query words that no scraper mentions. A misspelled site name is repaired and reported, as `"corrections": {"linkedn": "linkedin"}`. A pasted URL or domain is searched by its site name.
+Each scraper has one option per way of collecting. `scraper` is what `BrightDataRunScraper` takes, `params` names the inputs that option needs, and `optional` names the ones it also accepts. `returns` names every field of the scraper's records, names only, in the catalogue's order; these are the names `fields` of `BrightDataRunScraper` takes. A field named in `returns` can be missing or empty in a record. When the methods of a scraper list different fields, those of `collect_by_url` are shown. `unmatched_words` holds the query words that no scraper mentions. A misspelled site name is repaired and reported, as `"corrections": {"linkedn": "linkedin"}`. A pasted URL or domain is searched by its site name.
 
 When there is something to say, a `note` comes right after `query`, before the results: no match, a word no scraper mentions, a corrected spelling, or inputs that could not be loaded (`params` is then `null`). `limit` is 1 to 10, default 5.
 
@@ -215,7 +215,7 @@ answer = run_scraper.invoke({
 })
 ```
 
-The answer is one JSON string:
+Successful answers are one JSON string; refusals and errors are a plain sentence. A successful answer:
 
 ```json
 {"scraper": "gd_l95fol7l1ru6rlo116/discover_by_keyword", "status": "done", "note": "Returned 3 records, the limit. More may exist. A new run that asks for more is billed again.", "count": 3, "records": [{"product_name": "...", "final_price": 0, "url": "..."}]}
@@ -229,9 +229,11 @@ The answer is one JSON string:
 
 A page that could not be read is listed in `errors` as `{"input", "code", "message"}`, for example with the code `dead_page`. It is never among the records. A page that Bright Data stopped before reading it (`aborted_page`) is only mentioned in `note` when other records came back.
 
-`scraper` in the answer has the form the input takes, `<dataset_id>/<method>`.
+`scraper` in the answer has the form the input takes, `<dataset_id>/<method>`. An answer to a `job_id` has it when the same tool started the job; for a job started elsewhere it is left out, and the note says when the limit may have capped the records.
 
-Bright Data bills the Web Scraper API per record. So the request that starts a run is sent once and never retried, one call takes one input, and `params` that hold no value (empty, or only `None` and blank text) are refused before anything is sent. A request that Bright Data refuses (a missing input, an unknown scraper, an unknown field) comes back as a sentence that names what to change, and nothing is run. For an unknown field the sentence lists the fields the scraper returns, when a `BrightDataSearchScrapers` in the same process has loaded the catalogue.
+Records have the same shape whether they come at once or with a `job_id`. Bright Data adds `discovery_input` (the input of a discover run, the same in every record) to each record; it is left out unless `fields` names it.
+
+Bright Data bills the Web Scraper API per record. So the request that starts a run is sent once and never retried, one call takes one input, and `params` that hold no value (empty, or only `None`, blank text and empty lists or objects) are refused before anything is sent. A request that Bright Data refuses (a missing input, an unknown scraper, an unknown field) comes back as a sentence that names what to change, and nothing is run. For an unknown field the sentence lists the fields the scraper returns, when a `BrightDataSearchScrapers` in the same process loaded the full catalogue in the last 24 hours.
 
 `limit` works in two ways. For a `discover_by_` method it is sent to Bright Data, which collects and bills that many records at most. For `collect_by_url` Bright Data collects every record of the URL, and `limit` only trims the answer: when it left records out, `note` says so, and that getting them takes a new run, which is billed again. An answer that holds a `job_id` is different: calling again with that `job_id` and a higher `limit` (up to `max_limit`) is free.
 

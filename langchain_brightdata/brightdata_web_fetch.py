@@ -94,4 +94,6 @@ class BrightDataWebFetch(BaseTool):
             )
         except Exception as e:
             # The key is taken out of the message, and out of the cause when it is there.
-            raise self.api_wrapper._tool_error(str(e), e)
+            error = self.api_wrapper._tool_error(str(e), e)
+        # Raised after the except block, so Python does not attach `e` as its context.
+        raise error

@@ -164,6 +164,83 @@ def test_an_error_that_repeats_the_header_does_not_carry_the_key_out(monkeypatch
     assert KEY not in printed(error.value)
 
 
+def chain(error):
+    """`error` and every error behind it: __cause__ and __context__, all the way down."""
+    found = []
+    todo = [error]
+    while todo:
+        link = todo.pop()
+        if link is None or any(link is seen for seen in found):
+            continue
+        found.append(link)
+        todo += [link.__cause__, link.__context__]
+    return found
+
+
+def all_text(error):
+    """Everything code can read from the chain of `error`: the text of each error, its
+    arguments, its printed traceback, and the headers of a request it carries."""
+    texts = []
+    for link in chain(error):
+        texts += [str(link), repr(link), repr(link.args), printed(link)]
+        response = getattr(link, "response", None)
+        for request in (getattr(link, "request", None), getattr(response, "request", None)):
+            texts.append(repr(getattr(request, "headers", None)))
+    return "\n".join(texts)
+
+
+@pytest.mark.parametrize("name", list(TOOLS))
+@pytest.mark.parametrize(
+    "raised",
+    [
+        requests.exceptions.ReadTimeout,
+        requests.exceptions.ConnectTimeout,
+        requests.exceptions.ConnectionError,
+        requests.exceptions.SSLError,
+        requests.exceptions.InvalidHeader,
+        ValueError,
+    ],
+)
+def test_the_key_is_nowhere_in_the_chain_of_the_error(monkeypatch, name, raised):
+    # A context that a traceback does not print can still be read by code (a logger, an
+    # error tracker): every cause and context is walked, not only what is printed.
+    tool_class, _, _, _, args = TOOLS[name]
+
+    def send(*args, **kwargs):
+        raise raised(f"Invalid header value b'Bearer {KEY}\\n'")
+
+    monkeypatch.setattr(requests, "post", send)
+    monkeypatch.setattr(requests, "get", send)
+    settings = {"wait_seconds": 0} if tool_class is BrightDataRunScraper else {}
+    tool = tool_class(bright_data_api_key=KEY, handle_tool_error=False, **settings)
+
+    with pytest.raises(ToolException) as error:
+        tool.invoke(args)
+
+    assert KEY not in all_text(error.value)
+    # The tool error has no context of its own: it is raised after the except block.
+    assert error.value.__context__ is None
+
+
+def test_a_cause_with_no_key_stays_attached_without_its_hidden_context(monkeypatch):
+    # The message the run tool writes for a timeout has no key, so it stays attached as the
+    # cause, for debugging. The timeout it was raised from, whose text holds the key, was
+    # hidden by "from None": it is cut off, not only hidden.
+    def send(*args, **kwargs):
+        raise requests.exceptions.ReadTimeout(f"Bearer {KEY}")
+
+    monkeypatch.setattr(requests, "post", send)
+    tool = BrightDataRunScraper(bright_data_api_key=KEY, handle_tool_error=False)
+
+    with pytest.raises(ToolException) as error:
+        tool.invoke(TOOLS["run scraper"][4])
+
+    cause = error.value.__cause__
+    assert isinstance(cause, ValueError) and "sent no reply" in str(cause)
+    assert cause.__context__ is None
+    assert KEY not in all_text(error.value)
+
+
 def test_a_header_that_cannot_be_sent_is_not_reported_as_a_network_failure(monkeypatch):
     def send(*args, **kwargs):
         raise requests.exceptions.InvalidHeader(f"Invalid header value b'Bearer {KEY}\\n'")

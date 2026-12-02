@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Tuple, Type
 import requests
 from langchain_core.callbacks import CallbackManagerForToolRun
 from langchain_core.tools import BaseTool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 from ._utilities import BRIGHTDATA_API_URL, BrightDataAPIWrapper, _fetch_said
 from .brightdata_search_scrapers import _loaded_fields, _loaded_inputs
@@ -59,6 +59,13 @@ _NO_RECORDS = ("empty", "expired", "does not exist", "not found")
 # job cancel"). Seen in saved real replies of discover runs that returned the records
 # asked for, so it is not counted as a failure when records came back.
 _STOPPED = "aborted_page"
+# What Bright Data adds to each record of a discover run: the input of the run. One call
+# takes one input, so it is the same in every record, and it is left out unless fields
+# names it. Without this, a picked-up job and a direct answer gave records of two shapes.
+_DISCOVERY_INPUT = "discovery_input"
+# How many started jobs a tool remembers, so that a pickup can name the scraper and the
+# limit the job was started with.
+_JOBS_KEPT = 1000
 # Half of a UTF-16 pair with no other half. A JSON reply can carry one as an escape, and
 # no UTF-8 encoder takes it.
 _LONE_SURROGATE = re.compile("[\ud800-\udfff]")
@@ -70,6 +77,15 @@ _PAID_AGAIN = (
     "The job may have started and may be billed, and its job_id is not known. The request "
     "was not sent again: calling again starts a new paid run."
 )
+_STARTED = (
+    'The job was started: call this tool again with job_id "{job_id}" to ask for its '
+    "records, which is free. Repeat limit and fields in that call if you set them."
+)
+
+
+class _AskAgain(ValueError):
+    """A free request about a job that failed in a way asking again can fix: no reply in
+    time, no connection, or Bright Data busy or at fault (429, 5xx)."""
 
 
 def _echo(value: Any) -> str:
@@ -96,8 +112,12 @@ def _parse_scraper(scraper: Any) -> Tuple[str, str]:
     return dataset_id, method
 
 
-def _clean_fields(fields: Any) -> List[str]:
-    """The field names to keep, without repeats. [] when none was asked for."""
+def _clean_fields(fields: Any, known: Optional[List[str]] = None) -> List[str]:
+    """The field names to keep, without repeats. [] when none was asked for.
+
+    `known` is the field names that "returns" of a search shows for the scraper, when a
+    search in this process loaded them. None when they are not known.
+    """
     if fields is None:
         return []
     if isinstance(fields, str):
@@ -112,10 +132,17 @@ def _clean_fields(fields: Any) -> List[str]:
         top = name.split(".")[0].strip()
         if "." in name and top:
             # Bright Data's docs write nested fields this way, but the tool keeps fields by
-            # their top-level name, and no top-level name in the catalogue has a dot.
+            # their top-level name, and no top-level name in the catalogue has a dot. The
+            # top-level name is offered only when the scraper is known to return it.
+            got = f'fields takes top-level field names only. Got "{_echo(name)}"'
+            if known and top in known:
+                raise ValueError(
+                    f'{got}: ask for "{_echo(top)}" instead, and read the value inside it. '
+                    "Nothing was run."
+                )
             raise ValueError(
-                f'fields takes top-level field names only. Got "{_echo(name)}": ask for '
-                f'"{_echo(top)}" instead, and read the value inside it. Nothing was run.'
+                f'{got}. Take the names for fields from "returns" of this scraper in the '
+                f"{SEARCH_TOOL} result. Nothing was run."
             )
         if "." in name:
             raise ValueError(
@@ -127,12 +154,22 @@ def _clean_fields(fields: Any) -> List[str]:
 
 
 def _is_blank(value: Any) -> bool:
-    return value is None or (isinstance(value, str) and not value.strip())
+    """True for None, blank text, and a list or dict that holds nothing else."""
+    if value is None:
+        return True
+    if isinstance(value, str):
+        return not value.strip()
+    if isinstance(value, dict):
+        return all(_is_blank(item) for item in value.values())
+    if isinstance(value, (list, tuple)):
+        return all(_is_blank(item) for item in value)
+    return False
 
 
 def _holds_a_value(params: Any) -> bool:
-    """True when params is a dict with at least one value that is not None or blank text."""
-    return isinstance(params, dict) and any(not _is_blank(value) for value in params.values())
+    """True when params is a dict with at least one value that is not blank: not None,
+    blank text, or a list or dict that holds only those."""
+    return isinstance(params, dict) and not _is_blank(params)
 
 
 def _unsendable(params: Dict[str, Any]) -> Optional[str]:
@@ -245,10 +282,20 @@ def _refusal(
                 f"{SEARCH_TOOL} result. Nothing was run."
             )
         unknown = [name for name in keep if name not in known]
+        if unknown:
+            return (
+                f"{refused} The fields it returns are: {', '.join(known)}. Not among them: "
+                f"{', '.join(unknown)}. Nothing was run."
+            )
+        # Every name is in "returns", which shows the fields of collect_by_url when the
+        # methods of a scraper list different ones. So a name can be refused for this
+        # method only. Bright Data's text names the refused field in quotes.
+        named = [name for name in keep if f'"{name}"' in text]
+        drop = ", ".join(named) if named else "the field Bright Data names"
         return (
-            f"{refused} The fields it returns are: {', '.join(known)}."
-            + (f" Not among them: {', '.join(unknown)}." if unknown else "")
-            + " Nothing was run."
+            f'{refused} Each name in fields is in "returns" of this scraper, but its methods '
+            f"can return different fields, so they may not all apply to {method}. Call again "
+            f"without {drop} in fields. Nothing was run."
         )
     if response.status_code >= 500:
         # Whether Bright Data can fail like this after it took the job is not known.
@@ -385,10 +432,15 @@ class BrightDataRunScraper(BaseTool):
                 }
             )
 
-    The answer is one JSON string with a ``status``: ``done`` with the records, ``running``
-    with a ``job_id`` to call the tool with again, or ``failed`` with the reason. The
-    request that starts a run is sent once and never retried, because a second one would
-    be billed again.
+    Successful answers are one JSON string; refusals and errors are a plain sentence. A
+    successful answer has a ``status``: ``done`` with the records, ``running`` with a
+    ``job_id`` to call the tool with again, or ``failed`` with the reason. The request that
+    starts a run is sent once and never retried, because a second one would be billed
+    again.
+
+    Records keep the shape Bright Data gives them, except for ``discovery_input``: the
+    input of a discover run, the same in every record, which is left out unless
+    ``fields`` names it.
 
     A slow job is waited for, up to ``wait_seconds`` (120) in one call, before the answer
     is ``running``. Looking at a job is free. ``wait_seconds=0`` answers at once.
@@ -438,6 +490,11 @@ class BrightDataRunScraper(BaseTool):
 
     api_wrapper: BrightDataAPIWrapper = Field(default_factory=BrightDataAPIWrapper)
 
+    # Job id -> (the scraper, the limit) of each job this tool started, the last _JOBS_KEPT
+    # of them, oldest first. A pickup of one of them names the scraper, and says when the
+    # limit may have capped the records.
+    _jobs: Dict[str, Tuple[str, int]] = PrivateAttr(default_factory=dict)
+
     def __init__(self, **kwargs: Any) -> None:
         """Initialize the BrightDataRunScraper tool."""
         if "bright_data_api_key" in kwargs:
@@ -469,8 +526,9 @@ class BrightDataRunScraper(BaseTool):
                 raise ValueError(
                     f"limit can be {self.max_limit} at most. Got {limit}. Nothing was run."
                 )
-            keep = _clean_fields(fields)
-            if job_id is not None and str(job_id).strip():
+            job = str(job_id).strip() if job_id is not None else ""
+            keep = _clean_fields(fields, self._known_fields(job, scraper))
+            if job:
                 # Empty values are what models often send for the inputs they do not use.
                 if not _is_blank(scraper) or _holds_a_value(params):
                     raise ValueError(
@@ -478,11 +536,30 @@ class BrightDataRunScraper(BaseTool):
                         "this call has scraper or params too. Call again with job_id alone, "
                         "or leave job_id out to start a run. Nothing was run."
                     )
-                return self._pick_up(str(job_id).strip(), limit, keep)
+                return self._pick_up(job, limit, keep)
             return self._start(scraper, params, limit, keep)
         except Exception as e:
             # The key is taken out of the message, and out of the cause when it is there.
-            raise self.api_wrapper._tool_error(str(e), e)
+            error = self.api_wrapper._tool_error(str(e), e)
+        # Raised after the except block, so Python does not attach `e` as its context.
+        raise error
+
+    def _known_fields(self, job_id: str, scraper: Any) -> Optional[List[str]]:
+        """The field names "returns" shows for the scraper of this call, when a search in
+        this process loaded them. None when they are not known."""
+        handle = self._jobs.get(job_id, (None, 0))[0] if job_id else scraper
+        try:
+            dataset_id, method = _parse_scraper(handle)
+        except ValueError:
+            return None
+        return _loaded_fields(dataset_id, method)
+
+    def _remember(self, job_id: str, handle: str, limit: int) -> None:
+        """Keep the scraper and the limit of a job this tool started, for its pickup."""
+        self._jobs.pop(job_id, None)
+        self._jobs[job_id] = (handle, limit)
+        while len(self._jobs) > _JOBS_KEPT:
+            del self._jobs[next(iter(self._jobs))]
 
     def _start(
         self, scraper: Optional[str], params: Optional[Dict[str, Any]], limit: int, keep: List[str]
@@ -527,6 +604,13 @@ class BrightDataRunScraper(BaseTool):
                 headers=headers,
                 timeout=RUN_TIMEOUT,
             )
+        except requests.exceptions.ConnectTimeout:
+            # Also a Timeout, so it comes first: no connection was made, so the request
+            # never left this machine.
+            raise ValueError(
+                f"Could not connect to Bright Data to run {handle} (ConnectTimeout). Nothing "
+                "was sent, so nothing was run."
+            ) from None
         except requests.exceptions.Timeout:
             raise ValueError(
                 f"Bright Data sent no reply to {handle} in {RUN_TIMEOUT} seconds. The job may "
@@ -561,6 +645,7 @@ class BrightDataRunScraper(BaseTool):
                     f"with (Bright Data replied: {_fetch_said(response)}). The job may be "
                     "billed. Calling again starts a new paid run."
                 )
+            self._remember(started, handle, limit)
             if self.wait_seconds > 0:
                 return self._wait(handle, started, limit, keep, headers, time.monotonic(), True)
             return self._reply(
@@ -591,16 +676,24 @@ class BrightDataRunScraper(BaseTool):
                 'job_id must be the id that a "running" reply gave, such as '
                 f'"sd_mx67ry2k1mzmx1ltf0". Got "{_echo(job_id)}".'
             )
+        # Known when this tool started the job. Another process may have started it.
+        about = self._jobs.get(job_id, (None, 0))[0]
         headers = self.api_wrapper._get_headers()
         began = time.monotonic()
-        reply, state = self._ask(None, job_id, limit, keep, PICKUP_TIMEOUT, headers)
+        try:
+            reply, state = self._ask(about, job_id, limit, keep, PICKUP_TIMEOUT, headers, None)
+        except _AskAgain:
+            if self.wait_seconds <= 0:
+                raise
+            # As in the wait: one ask that failed says nothing about the job.
+            reply, state = None, ""
         if reply is not None:
             return reply
         if self.wait_seconds > 0:
-            return self._wait(None, job_id, limit, keep, headers, began, False, state)
+            return self._wait(about, job_id, limit, keep, headers, began, False, state)
         now = f' (Bright Data says "{state}")' if state else ""
         return self._reply(
-            None,
+            about,
             "running",
             job_id,
             [
@@ -622,8 +715,10 @@ class BrightDataRunScraper(BaseTool):
     ) -> str:
         """Look at a running job every few seconds until it ends or wait_seconds are used.
 
-        Every request here is a GET, which is free. Nothing here raises: the job is paid
-        for, so the reply always carries its job_id.
+        Every request here is a GET, which is free. A look that failed in a way asking
+        again can fix (no reply, no connection, 429, 5xx) is followed by the next one. Any
+        other failure ends the wait with an error that names the job_id: the job is paid
+        for, so its id is never lost.
         """
         deadline = began + self.wait_seconds
         while True:
@@ -638,9 +733,15 @@ class BrightDataRunScraper(BaseTool):
                     state = seen
                     continue
                 reply, state = self._ask(about, job_id, limit, keep, timeout, headers, seen)
-            except (ValueError, requests.exceptions.RequestException):
+            except _AskAgain:
                 # One look that failed says nothing about the job. The next one may work.
                 continue
+            except ValueError as e:
+                # Asking again cannot fix this. Every such message names the job; a caller
+                # that only just started it is told how to pick it up.
+                if not just_started:
+                    raise
+                raise ValueError(f"{e} {_STARTED.format(job_id=job_id)}") from None
             if reply is not None:
                 return reply
         now = f' (Bright Data says "{state}")' if state else ""
@@ -653,13 +754,40 @@ class BrightDataRunScraper(BaseTool):
             notes.append("Repeat limit and fields in that call if you set them.")
         return self._reply(about, "running", job_id, notes)
 
+    def _get(
+        self,
+        url: str,
+        job_id: str,
+        timeout: float,
+        headers: Dict[str, str],
+        params: Optional[Dict[str, str]] = None,
+    ) -> requests.Response:
+        """One free GET about a job. Raises _AskAgain when asking again can work, and
+        ValueError when it cannot."""
+        try:
+            return requests.get(url, params=params, headers=headers, timeout=timeout)
+        except requests.exceptions.Timeout:
+            raise _AskAgain(
+                f"Bright Data sent no reply about job {job_id} in {timeout:g} seconds. "
+                f"{_NOT_LOST}"
+            ) from None
+        except requests.exceptions.InvalidHeader:
+            # Raised while the request is built: nothing was sent, and asking again the
+            # same way cannot work.
+            raise ValueError(
+                f"A header of the request about job {job_id} cannot be sent, so nothing was "
+                "sent. Check the Bright Data API key."
+            ) from None
+        except requests.exceptions.RequestException as e:
+            failure = _AskAgain if isinstance(e, requests.exceptions.ConnectionError) else ValueError
+            raise failure(
+                f"Could not reach Bright Data to ask about job {job_id} ({type(e).__name__}). "
+                f"{_NOT_LOST}"
+            ) from None
+
     def _progress(self, job_id: str, timeout: float, headers: Dict[str, str]) -> str:
         """What Bright Data says the job is doing, in lower case. "" when it does not say."""
-        response = requests.get(
-            PROGRESS_URL.format(job_id=job_id),
-            headers=headers,
-            timeout=timeout,
-        )
+        response = self._get(PROGRESS_URL.format(job_id=job_id), job_id, timeout, headers)
         body = _json(response) if response.status_code == 200 else None
         state = body.get("status") if isinstance(body, dict) else None
         return state.strip().lower() if isinstance(state, str) else ""
@@ -672,38 +800,18 @@ class BrightDataRunScraper(BaseTool):
         keep: List[str],
         timeout: float,
         headers: Dict[str, str],
-        progress: str = "",
+        progress: Optional[str],
     ) -> Tuple[Optional[str], str]:
         """Ask once for the records of a job: (the reply, "") when the job has ended, or
         (None, what Bright Data says it is doing) while it runs.
 
-        `progress` is what the job's progress said just before, when the tool looked.
+        `progress` is what the job's progress said just before, when the tool looked. None
+        when it did not: a 400 then has the progress looked at before it is reported.
+        Raises _AskAgain when asking again can work, and ValueError when it cannot.
         """
-        try:
-            response = requests.get(
-                SNAPSHOT_URL.format(job_id=job_id),
-                params={"format": "json"},
-                headers=headers,
-                timeout=timeout,
-            )
-        except requests.exceptions.Timeout:
-            raise ValueError(
-                f"Bright Data sent no reply about job {job_id} in {timeout:g} seconds. "
-                f"{_NOT_LOST}"
-            ) from None
-        except requests.exceptions.InvalidHeader:
-            # Raised while the request is built: nothing was sent, and asking again the
-            # same way cannot work.
-            raise ValueError(
-                f"A header of the request about job {job_id} cannot be sent, so nothing was "
-                "sent. Check the Bright Data API key."
-            ) from None
-        except requests.exceptions.RequestException as e:
-            raise ValueError(
-                f"Could not reach Bright Data to ask about job {job_id} ({type(e).__name__}). "
-                f"{_NOT_LOST}"
-            ) from None
-
+        response = self._get(
+            SNAPSHOT_URL.format(job_id=job_id), job_id, timeout, headers, {"format": "json"}
+        )
         said = _fetch_said(response)
         status = response.status_code
         if status == 200:
@@ -733,22 +841,39 @@ class BrightDataRunScraper(BaseTool):
                     "Check the id, or run the scraper again."
                 ],
             ), ""
-        about_the_job = any(word in (response.text or "").lower() for word in _NO_RECORDS)
-        if status == 400 and (about_the_job or progress in _ENDED):
-            # A job that has expired, holds nothing, or that its progress says has ended.
-            ended = f' Its progress says "{progress}".' if progress in _ENDED else ""
-            return self._reply(
-                about,
-                "failed",
-                job_id,
-                [f"Bright Data has no records for this job (Bright Data replied: {said}).{ended}"],
-            ), ""
         if status in _ASK_AGAIN_STATUSES:
-            raise ValueError(
+            raise _AskAgain(
                 f"Could not get the records of job {job_id} (Bright Data replied: {said}). "
                 f"{_NOT_LOST}"
             )
+        if status == 400:
+            about_the_job = any(word in (response.text or "").lower() for word in _NO_RECORDS)
+            if progress is None and not about_the_job:
+                # As the wait does: the progress of the job decides what a 400 means.
+                progress = self._look(job_id, timeout, headers)
+            if about_the_job or progress in _ENDED:
+                # A job that has expired, holds nothing, or that its progress says has ended.
+                ended = f' Its progress says "{progress}".' if progress in _ENDED else ""
+                return self._reply(
+                    about,
+                    "failed",
+                    job_id,
+                    [
+                        f"Bright Data has no records for this job (Bright Data replied: "
+                        f"{said}).{ended}"
+                    ],
+                ), ""
+            if progress in _NOT_READY:
+                # The job is still running, so its records are not there yet.
+                return None, progress
         raise ValueError(f"Could not get the records of job {job_id} (Bright Data replied: {said}).")
+
+    def _look(self, job_id: str, timeout: float, headers: Dict[str, str]) -> str:
+        """The progress of a job, or "" when it cannot be read. Never raises."""
+        try:
+            return self._progress(job_id, timeout, headers)
+        except Exception:
+            return ""
 
     def _finish(
         self,
@@ -769,6 +894,11 @@ class BrightDataRunScraper(BaseTool):
             stopped = [row for row in failed if row.get("error_code") == _STOPPED]
             failed = [row for row in failed if row.get("error_code") != _STOPPED]
         errors = [_error(row, sent) for row in failed]
+        if _DISCOVERY_INPUT not in keep:
+            found = [
+                {name: value for name, value in row.items() if name != _DISCOVERY_INPUT}
+                for row in found
+            ]
         records = found[:limit]
         notes: List[str] = []
         if not records and errors:
@@ -779,25 +909,36 @@ class BrightDataRunScraper(BaseTool):
         if not records:
             notes.append("The scraper returned no records.")
         elif errors:
-            notes.append(f"{len(errors)} of {len(rows)} rows failed. See errors.")
+            # Pages Bright Data stopped are counted apart, in their own note.
+            rows_counted = len(found) + len(errors)
+            notes.append(f"{len(errors)} of {rows_counted} rows failed. See errors.")
         if stopped:
             pages = "1 page" if len(stopped) == 1 else f"{len(stopped)} pages"
             it = "it was" if len(stopped) == 1 else "they were"
             notes.append(f"Bright Data stopped {pages} before {it} read (code {_STOPPED}).")
-        notes += self._limit_note(about, job_id, len(found), limit)
+        # A direct answer was started with this call's limit. A job was started with the
+        # limit this tool remembers, or with one that is not known.
+        started = limit if job_id is None else self._jobs.get(job_id, (None, None))[1]
+        notes += self._limit_note(about, job_id, len(found), limit, started)
         records, unknown = _keep_fields(records, keep)
         if unknown:
             notes.append(unknown)
         return self._reply(about, "done", job_id, notes, records, errors)
 
     def _limit_note(
-        self, about: Optional[str], job_id: Optional[str], found: int, limit: int
+        self,
+        about: Optional[str],
+        job_id: Optional[str],
+        found: int,
+        limit: int,
+        started: Optional[int],
     ) -> List[str]:
         """What the limit left out, and what getting it costs.
 
         A job's records can be asked for again for free, with its job_id. Without one,
-        more records take a new run, which is billed again. ``about`` is None at a pickup,
-        where the method is not known.
+        more records take a new run, which is billed again. ``started`` is the limit the
+        run was started with. ``about`` and ``started`` are None at the pickup of a job
+        this tool did not start: its method and its limit are not known.
         """
         method = about.partition("/")[2] if about else ""
         first = "the first record" if limit == 1 else f"the first {limit}"
@@ -825,14 +966,27 @@ class BrightDataRunScraper(BaseTool):
                 f"Bright Data returned {found} records, and the reply holds {first}, the "
                 "limit. Getting the others takes a new run, which is billed again."
             ]
-        if found == limit and method.startswith(DISCOVER):
+        if about is None or started is None:
+            # Another process started the job, perhaps with this same limit.
+            if found == limit:
+                return [
+                    f"Returned {_records(limit)}, the limit. If the job was started with the "
+                    "same limit, more may exist: a new run that asks for more is billed again."
+                ]
+            return []
+        if not method.startswith(DISCOVER) or found < started:
+            return []
+        if started == limit:
             if limit >= self.max_limit:
                 return [f"Returned {_records(limit)}, the most this tool returns in one call."]
             return [
                 f"Returned {_records(limit)}, the limit. More may exist. A new run that asks "
                 "for more is billed again."
             ]
-        return []
+        return [
+            f"Returned {_records(found)}. The run was started with limit {started}, so more "
+            "may exist. A new run that asks for more is billed again."
+        ]
 
     def _reply(
         self,

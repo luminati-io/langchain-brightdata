@@ -5,7 +5,7 @@ import time
 import traceback
 import urllib.parse
 import warnings
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import aiohttp
 import requests
@@ -310,15 +310,59 @@ class BrightDataAPIWrapper(BaseModel):
     def _tool_error(self, message: str, error: BaseException) -> ToolException:
         """The ToolException a tool raises for `error`, with the key taken out of `message`.
 
-        The original error stays attached as the cause, for debugging, unless its printed
-        traceback would show the key: then it is left out.
+        The original error stays attached as the cause, for debugging, unless the key is
+        anywhere in its chain: then it is left out. A context that a traceback never prints
+        (the error was raised "from None" or from a cause) is cut off first: code can still
+        reach it, and it is often the requests error that holds the request, key and all.
+
+        The ToolException itself has no context. Raise it after the except block ends:
+        inside it, Python sets the context to the error being handled.
         """
         tool_error = ToolException(self._hide_key(message))
-        printed = "".join(traceback.format_exception(type(error), error, error.__traceback__))
-        if self._hide_key(printed) == printed:
+        for link in _chain(error):
+            if link.__suppress_context__:
+                link.__context__ = None
+        if not any(self._hide_key(text) != text for text in _texts(_chain(error))):
             tool_error.__cause__ = error
         tool_error.__suppress_context__ = True
+        tool_error.__context__ = None
         return tool_error
+
+
+def _chain(error: BaseException) -> List[BaseException]:
+    """`error` and every error behind it: causes and contexts, all the way down."""
+    found: List[BaseException] = []
+    seen = set()
+    todo: List[Optional[BaseException]] = [error]
+    while todo:
+        link = todo.pop()
+        if link is None or id(link) in seen:
+            continue
+        seen.add(id(link))
+        found.append(link)
+        todo += [link.__cause__, link.__context__]
+    return found
+
+
+def _texts(errors: List[BaseException]) -> List[str]:
+    """What a log or a debugger shows of each error: its text, its traceback, and the
+    headers of the request it carries (a requests or aiohttp error keeps the request)."""
+    texts = []
+    for error in errors:
+        texts += [repr(error), str(error)]
+        printed = traceback.format_exception(type(error), error, error.__traceback__, chain=False)
+        texts.append("".join(printed))
+        response = getattr(error, "response", None)
+        for request in (
+            getattr(error, "request", None),
+            getattr(response, "request", None),
+            getattr(error, "request_info", None),
+        ):
+            headers = getattr(request, "headers", None)
+            if headers is not None:
+                texts.append(repr(headers))
+    return texts
+
 
 class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
     """Wrapper for the Bright Data Fetch API. Reads one page; needs no zone."""

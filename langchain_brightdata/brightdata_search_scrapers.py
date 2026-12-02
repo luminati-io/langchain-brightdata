@@ -44,15 +44,20 @@ NO_MATCH_NOTE = (
 )
 
 # The full catalogue that a BrightDataSearchScrapers in this process loaded last: dataset
-# id -> its methods. It is the same object the search tool holds, not a copy.
-# BrightDataRunScraper reads it to name the inputs and the fields a scraper takes when a
-# run is refused. It never loads the catalogue itself, so it sends no request for it.
-_LOADED: Dict[str, Any] = {"described": None}
+# id -> its methods, and when it was loaded. It is the same object the search tool holds,
+# not a copy. BrightDataRunScraper reads it to name the inputs and the fields a scraper
+# takes when a run is refused. It never loads the catalogue itself, so it sends no request
+# for it. It is dropped when a search falls back to the short list, and not used once it
+# is older than CATALOGUE_TTL.
+_LOADED: Dict[str, Any] = {"described": None, "at": 0.0}
 
 
 def _loaded_methods(dataset_id: str) -> Optional[Dict[str, Any]]:
     """The methods of one scraper, from the full catalogue a search in this process loaded.
-    None when no search has loaded it, or when it does not list that scraper."""
+    None when no search has loaded it, when it is older than 24 hours, or when it does not
+    list that scraper."""
+    if _now() - _LOADED.get("at", 0.0) >= CATALOGUE_TTL:
+        return None
     described = _LOADED["described"]
     methods = described.get(dataset_id) if isinstance(described, dict) else None
     return methods if isinstance(methods, dict) and methods else None
@@ -303,7 +308,8 @@ class BrightDataSearchScrapers(BaseTool):
     Searches the public scraper catalogue on docs.brightdata.com. It needs no API key and
     sends none. It only finds scrapers; it does not run them. Each option of a result
     holds the ``scraper`` and the ``params`` names that BrightDataRunScraper takes, and
-    ``returns`` names every field a scraper returns, for its ``fields``.
+    ``returns`` names every field a scraper returns, for its ``fields``. A field it names
+    can be missing or empty in a record.
 
     Example:
         .. code-block:: python
@@ -324,6 +330,7 @@ class BrightDataSearchScrapers(BaseTool):
         "Use it before collecting structured data from a known site, to learn which scraper "
         "fits and what to pass to it. It only finds scrapers; it does not run them: each "
         'option gives the "scraper" and the "params" names to pass to brightdata_run_scraper. '
+        'A field named in "returns" can be missing or empty in a record. '
         "Query with 1 to 3 simple keywords: a site name and a data type, for example "
         '"amazon reviews" or "linkedin profiles". '
         'Leave out words like "best", "scraper" and "data".'
@@ -358,7 +365,7 @@ class BrightDataSearchScrapers(BaseTool):
         try:
             self._catalogue, self._described = _load_full(session)
             self._loaded_at = _now()
-            _LOADED["described"] = self._described
+            _LOADED.update(described=self._described, at=self._loaded_at)
             return self._catalogue
         except ValueError as e:
             full_failed = e
@@ -372,6 +379,8 @@ class BrightDataSearchScrapers(BaseTool):
             self._catalogue = _load_catalogue(session)
             self._described = None
             self._loaded_at = _now()
+            # The last search no longer shows what that catalogue says.
+            _LOADED["described"] = None
         except ValueError as e:
             if self._catalogue is None:
                 raise ValueError(
