@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 from typing import Any, Dict, List, Optional, Tuple, Type
 
 import requests
@@ -13,6 +14,7 @@ from ._utilities import BRIGHTDATA_API_URL, BrightDataAPIWrapper, _fetch_said
 
 SCRAPE_URL = f"{BRIGHTDATA_API_URL}/datasets/v3/scrape"
 SNAPSHOT_URL = f"{BRIGHTDATA_API_URL}/datasets/v3/snapshot/{{job_id}}"
+PROGRESS_URL = f"{BRIGHTDATA_API_URL}/datasets/v3/progress/{{job_id}}"
 # Seconds. The request that starts a run is sent once and never again: a second one would
 # be billed again. Bright Data holds it for up to a minute before it answers 202 with the
 # job id (seen on 2026-12-02: a 202 after 26 s, a 200 after 51 s; on 2026-11-30 a 202
@@ -20,9 +22,17 @@ SNAPSHOT_URL = f"{BRIGHTDATA_API_URL}/datasets/v3/snapshot/{{job_id}}"
 RUN_TIMEOUT = 90
 # Seconds. Asking for the records of a job is free and can be repeated.
 PICKUP_TIMEOUT = 60
-# Seconds the agent is told to wait before it asks for a running job again. It is the
-# Retry-After that Bright Data sends with its 202.
+# Seconds the agent is told to wait before it asks for a running job again, when the tool
+# does not wait itself (wait_seconds=0). It is the Retry-After that Bright Data sends with
+# its 202.
 ASK_AGAIN_AFTER = 30
+# Seconds between two looks at a job the tool waits for. Looking is free.
+POLL_EVERY = 5
+# Seconds. No request of the wait is given less than this, even at the end of the wait.
+_SHORTEST_POLL_TIMEOUT = 10
+# What the progress of a job says while there is nothing to download yet. Any other
+# answer is settled by asking for the records.
+_NOT_READY = ("starting", "running", "building")
 SEARCH_TOOL = "brightdata_search_scrapers"
 COLLECT = "collect_by_url"
 DISCOVER = "discover_by_"
@@ -292,6 +302,9 @@ class BrightDataRunScraper(BaseTool):
     request that starts a run is sent once and never retried, because a second one would
     be billed again.
 
+    A slow job is waited for, up to ``wait_seconds`` (120) in one call, before the answer
+    is ``running``. Looking at a job is free. ``wait_seconds=0`` answers at once.
+
     To change how much one call may return:
 
         .. code-block:: python
@@ -305,8 +318,9 @@ class BrightDataRunScraper(BaseTool):
         f'Use {SEARCH_TOOL} first: copy the "scraper" of the option you want, and give a '
         'value for each name in its "params". One input per call. Records are paid for, so '
         "ask for no more than you need. "
-        'A slow job comes back with status "running" and a job_id: call again with that '
-        "job_id after about 30 seconds to get the records."
+        "The tool waits for a slow job to finish. If the answer still has status "
+        '"running" and a job_id, call again with that job_id: that call waits for the job '
+        "again."
     )
 
     args_schema: Type[BaseModel] = BrightDataRunScraperInput
@@ -321,6 +335,10 @@ class BrightDataRunScraper(BaseTool):
     max_output_chars: Optional[int] = Field(default=50_000, ge=1)
     """The longest reply, in characters. Whole records are dropped from the end to fit,
     and the reply says how many. None never cuts."""
+
+    wait_seconds: float = Field(default=120, ge=0, allow_inf_nan=False)
+    """How long one call waits for a slow job before it answers ``running``, in seconds.
+    Looking at a job is free. 0 answers ``running`` at once."""
 
     api_wrapper: BrightDataAPIWrapper = Field(default_factory=BrightDataAPIWrapper)
 
@@ -421,6 +439,8 @@ class BrightDataRunScraper(BaseTool):
                     f"{handle} is still running, but the reply holds no job id to pick it up "
                     f"with (Bright Data replied: {_fetch_said(response)})."
                 )
+            if self.wait_seconds > 0:
+                return self._wait(about, started, limit, keep, time.monotonic(), True)
             return self._reply(
                 about,
                 "running",
@@ -451,16 +471,97 @@ class BrightDataRunScraper(BaseTool):
             except ValueError:
                 # The job id is what matters here. A scraper that cannot be read is left out.
                 about = None
+        began = time.monotonic()
+        reply, state = self._ask(about, job_id, limit, keep, PICKUP_TIMEOUT)
+        if reply is not None:
+            return reply
+        if self.wait_seconds > 0:
+            return self._wait(about, job_id, limit, keep, began, False, state)
+        now = f' (Bright Data says "{state}")' if state else ""
+        return self._reply(
+            about,
+            "running",
+            job_id,
+            [
+                f"The job is still running{now}. Call this tool again in about "
+                f'{ASK_AGAIN_AFTER} seconds with job_id "{job_id}".'
+            ],
+        )
+
+    def _wait(
+        self,
+        about: Optional[Dict[str, str]],
+        job_id: str,
+        limit: int,
+        keep: List[str],
+        began: float,
+        just_started: bool,
+        state: str = "",
+    ) -> str:
+        """Look at a running job every few seconds until it ends or wait_seconds are used.
+
+        Every request here is a GET, which is free. Nothing here raises: the job is paid
+        for, so the reply always carries its job_id.
+        """
+        deadline = began + self.wait_seconds
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            time.sleep(min(POLL_EVERY, left))
+            timeout = max(min(PICKUP_TIMEOUT, deadline - time.monotonic()), _SHORTEST_POLL_TIMEOUT)
+            try:
+                seen = self._progress(job_id, timeout)
+                if seen in _NOT_READY:
+                    state = seen
+                    continue
+                reply, state = self._ask(about, job_id, limit, keep, timeout)
+            except (ValueError, requests.exceptions.RequestException):
+                # One look that failed says nothing about the job. The next one may work.
+                continue
+            if reply is not None:
+                return reply
+        now = f' (Bright Data says "{state}")' if state else ""
+        waited = f"{self.wait_seconds:g}"
+        notes = [
+            f"The job is still running{now} after this tool waited {waited} seconds for it. "
+            f'Call this tool again with job_id "{job_id}": that call waits for the job again.'
+        ]
+        if just_started:
+            notes.append("Repeat limit and fields in that call if you set them.")
+        return self._reply(about, "running", job_id, notes)
+
+    def _progress(self, job_id: str, timeout: float) -> str:
+        """What Bright Data says the job is doing, in lower case. "" when it does not say."""
+        response = requests.get(
+            PROGRESS_URL.format(job_id=job_id),
+            headers=self.api_wrapper._get_headers(),
+            timeout=timeout,
+        )
+        body = _json(response) if response.status_code == 200 else None
+        state = body.get("status") if isinstance(body, dict) else None
+        return state.strip().lower() if isinstance(state, str) else ""
+
+    def _ask(
+        self,
+        about: Optional[Dict[str, str]],
+        job_id: str,
+        limit: int,
+        keep: List[str],
+        timeout: float,
+    ) -> Tuple[Optional[str], str]:
+        """Ask once for the records of a job: (the reply, "") when the job has ended, or
+        (None, what Bright Data says it is doing) while it runs."""
         try:
             response = requests.get(
                 SNAPSHOT_URL.format(job_id=job_id),
                 params={"format": "json"},
                 headers=self.api_wrapper._get_headers(),
-                timeout=PICKUP_TIMEOUT,
+                timeout=timeout,
             )
         except requests.exceptions.Timeout:
             raise ValueError(
-                f"Bright Data sent no reply about job {job_id} in {PICKUP_TIMEOUT} seconds. "
+                f"Bright Data sent no reply about job {job_id} in {timeout:g} seconds. "
                 "The job is not lost: call again with the same job_id."
             ) from None
         except requests.exceptions.RequestException as e:
@@ -471,7 +572,8 @@ class BrightDataRunScraper(BaseTool):
 
         said = _fetch_said(response)
         if response.status_code == 200:
-            return self._finish(about, job_id, _rows(response, f"job {job_id}"), limit, keep)
+            rows = _rows(response, f"job {job_id}")
+            return self._finish(about, job_id, rows, limit, keep), ""
         if response.status_code == 202:
             body = _json(response)
             state = body.get("status") if isinstance(body, dict) else None
@@ -482,17 +584,8 @@ class BrightDataRunScraper(BaseTool):
                     "failed",
                     job_id,
                     [f"The job ended without records (Bright Data replied: {said})."],
-                )
-            now = f' (Bright Data says "{state}")' if state else ""
-            return self._reply(
-                about,
-                "running",
-                job_id,
-                [
-                    f"The job is still running{now}. Call this tool again in about "
-                    f'{ASK_AGAIN_AFTER} seconds with job_id "{job_id}".'
-                ],
-            )
+                ), ""
+            return None, state
         if response.status_code == 404:
             return self._reply(
                 about,
@@ -502,7 +595,7 @@ class BrightDataRunScraper(BaseTool):
                     f"Bright Data knows no job with this job_id (Bright Data replied: {said}). "
                     "Check the id, or run the scraper again."
                 ],
-            )
+            ), ""
         if response.status_code == 400:
             # A job that failed, was canceled, has expired or holds nothing.
             return self._reply(
@@ -510,7 +603,7 @@ class BrightDataRunScraper(BaseTool):
                 "failed",
                 job_id,
                 [f"Bright Data has no records for this job (Bright Data replied: {said})."],
-            )
+            ), ""
         raise ValueError(f"Could not get the records of job {job_id} (Bright Data replied: {said}).")
 
     def _finish(

@@ -32,7 +32,8 @@ def answer(case, *served):
     with responses.RequestsMock() as rsps:
         for name, method, url in served:
             serve(rsps, name, method, url)
-        return live_check.run_case(case, BrightDataRunScraper().invoke, 30, 300, lambda s: None)
+        tool = BrightDataRunScraper(wait_seconds=0)
+        return live_check.run_case(case, tool.invoke, 30, 300, lambda s: None)
 
 
 def test_the_dry_run_lists_the_cases_and_calls_nothing(capsys):
@@ -89,7 +90,7 @@ def test_a_running_job_is_picked_up_with_the_same_limit_and_fields():
 
         def invoke(args):
             calls.append(args)
-            return BrightDataRunScraper().invoke(args)
+            return BrightDataRunScraper(wait_seconds=0).invoke(args)
 
         text, seconds, picked_up = live_check.run_case(case, invoke, 30, 300, lambda s: None)
 

@@ -222,7 +222,7 @@ The answer is one JSON string:
 `status` is one of three:
 
 - `done`: the records are in `records`.
-- `running`: the job needs more time. The answer holds a `job_id`. Call the tool again with it after about 30 seconds: `run_scraper.invoke({"job_id": "sd_...", "limit": 3, "fields": [...]})`. Picking a job up is free.
+- `running`: the job needs more time. The tool waits for a slow job, up to `wait_seconds` in one call, and answers `running` only when that time is used up. The answer holds a `job_id`. Call the tool again with it, and that call waits again: `run_scraper.invoke({"job_id": "sd_...", "limit": 3, "fields": [...]})`. Picking a job up is free.
 - `failed`: no record came back. `note` or `errors` says why.
 
 A page that could not be read is listed in `errors` as `{"input", "code", "message"}`, for example with the code `dead_page`. It is never among the records.
@@ -239,7 +239,7 @@ Bright Data bills the Web Scraper API per record. So the request that starts a r
 | `fields` | list of str | all | Keep only these fields of each record |
 | `job_id` | str | none | Pick up a job that was still running. `scraper` and `params` are not needed |
 
-Set these when creating the tool: `default_limit` (10), `max_limit` (1000, a higher `limit` is refused) and `max_output_chars` (50,000, `None` never cuts). An answer over `max_output_chars` loses whole records from the end, and its `note` says how many.
+Set these when creating the tool: `default_limit` (10), `max_limit` (1000, a higher `limit` is refused), `max_output_chars` (50,000, `None` never cuts) and `wait_seconds` (120, how long one call waits for a slow job; 0 answers `running` at once). An answer over `max_output_chars` loses whole records from the end, and its `note` says how many.
 
 ---
 

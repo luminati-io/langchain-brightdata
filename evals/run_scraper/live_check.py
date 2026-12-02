@@ -132,7 +132,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     from langchain_brightdata import BrightDataRunScraper
 
-    tool = BrightDataRunScraper()
+    # wait_seconds=0, so a slow job answers "running" and this check does the pickup itself.
+    tool = BrightDataRunScraper(wait_seconds=0)
     failed = 0
     print(f"{'result':<6} {'seconds':>7} {'chars':>6} {'path':<7} case")
     for case in cases:

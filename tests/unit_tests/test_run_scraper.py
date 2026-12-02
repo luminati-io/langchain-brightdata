@@ -16,6 +16,7 @@ import responses
 from langchain_core.tools import ToolException
 
 from langchain_brightdata import BrightDataRunScraper, BrightDataSearchScrapers
+from langchain_brightdata import brightdata_run_scraper as run_module
 from langchain_brightdata.brightdata_run_scraper import _parse_scraper
 from langchain_brightdata.brightdata_search_scrapers import _hit
 
@@ -28,6 +29,7 @@ CATALOGUE = Path(__file__).parents[2] / "evals" / "scraper_search" / "catalogue_
 SCRAPE = "https://api.brightdata.com/datasets/v3/scrape"
 JOB = "sd_example"
 SNAPSHOT = f"https://api.brightdata.com/datasets/v3/snapshot/{JOB}"
+PROGRESS = f"https://api.brightdata.com/datasets/v3/progress/{JOB}"
 LINKEDIN = "gd_l1vikfnt1wgvvqz95w"
 AMAZON = "gd_l7q7dkf244hwjntr0"
 WALMART = "gd_l95fol7l1ru6rlo116"
@@ -35,6 +37,28 @@ COMPANY = {"url": "https://www.linkedin.com/company/bright-data"}
 CABLE = {"keyword": "usb c cable"}
 DEAD = {"url": "https://www.amazon.com/dp/B08L5TNJHG"}
 KEYWORD = f"{AMAZON}/discover_by_keyword"
+
+
+class Clock:
+    """Stands in for the time module: sleeping moves the clock and takes no real time."""
+
+    def __init__(self):
+        self.now = 1000.0
+        self.slept = []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.slept.append(seconds)
+        self.now += seconds
+
+
+@pytest.fixture(autouse=True)
+def clock(monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(run_module, "time", clock)
+    return clock
 
 
 @pytest.fixture
@@ -167,10 +191,10 @@ def test_a_collect_with_fields_returns_only_those_fields(rsps):
 # A slow job: 202, then the same tool with the job id.
 
 
-def test_a_slow_job_returns_running_with_the_job_id(rsps):
+def test_a_slow_job_returns_running_with_the_job_id(rsps, clock):
     serve(rsps, SAID["discover still running"])
 
-    reply = run(scraper=KEYWORD, params=CABLE, limit=3)
+    reply = run(BrightDataRunScraper(wait_seconds=0), scraper=KEYWORD, params=CABLE, limit=3)
 
     assert list(reply) == ["scraper", "status", "job_id", "note", "count", "records"]
     assert reply["status"] == "running"
@@ -180,13 +204,15 @@ def test_a_slow_job_returns_running_with_the_job_id(rsps):
         "The job is still running. Call this tool again in about 30 seconds with job_id "
         '"sd_example" to get the records. Repeat limit and fields in that call if you set them.'
     )
+    # wait_seconds=0: the one request that started the job, and no waiting.
+    assert len(rsps.calls) == 1 and clock.slept == []
 
 
 def test_running_then_still_running_then_ready(rsps):
     serve(rsps, SAID["discover still running"])
     serve(rsps, OLDER_JOBS["snapshot running"], responses.GET, SNAPSHOT)
     serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
-    tool = BrightDataRunScraper()
+    tool = BrightDataRunScraper(wait_seconds=0)
 
     started = run(tool, scraper=KEYWORD, params=CABLE, limit=3)
     waiting = run(tool, job_id=started["job_id"])
@@ -791,8 +817,9 @@ def test_the_first_request_waits_longer_than_bright_datas_own_minute(rsps):
     serve(rsps, SAID["discover still running"])
     serve(rsps, OLDER_JOBS["snapshot running"], responses.GET, SNAPSHOT)
 
-    run(scraper=KEYWORD, params=CABLE)
-    run(job_id=JOB)
+    tool = BrightDataRunScraper(wait_seconds=0)
+    run(tool, scraper=KEYWORD, params=CABLE)
+    run(tool, job_id=JOB)
 
     assert [call.request.req_kwargs.get("timeout") for call in rsps.calls] == [90, 60]
     # The recorded 202 came after 25.6 seconds, and an earlier one after 61.
@@ -853,7 +880,9 @@ def test_every_request_goes_to_bright_datas_api_only(rsps):
     run(scraper=KEYWORD, params=CABLE)
     run(job_id=JOB)
 
-    assert [urlsplit(call.request.url).netloc for call in rsps.calls] == ["api.brightdata.com"] * 2
+    # The start, the looks at the job while the tool waits for it, and the download.
+    assert len(rsps.calls) > 2
+    assert {urlsplit(call.request.url).netloc for call in rsps.calls} == {"api.brightdata.com"}
 
 
 def test_the_key_comes_from_the_environment_or_the_constructor(fake_api_key):
@@ -877,4 +906,200 @@ def test_creating_the_tool_sends_no_request(rsps):
 
     assert tool.name == "brightdata_run_scraper"
     assert (tool.default_limit, tool.max_limit, tool.max_output_chars) == (10, 1000, 50_000)
+    assert tool.wait_seconds == 120
     assert len(rsps.calls) == 0
+
+
+# Waiting for a slow job. The clock is a fake one, so no test really waits.
+
+STILL_RUNNING = (
+    'The job is still running (Bright Data says "running") after this tool waited 120 '
+    'seconds for it. Call this tool again with job_id "sd_example": that call waits for the '
+    "job again."
+)
+
+
+def urls(rsps):
+    return [
+        (call.request.method, urlsplit(call.request.url).path.split("/")[-2]) for call in rsps.calls
+    ]
+
+
+def test_a_slow_job_is_waited_for_and_its_records_come_back_in_the_same_call(rsps, clock):
+    serve(rsps, SAID["discover still running"])
+    serve(rsps, OLDER_JOBS["progress starting"], responses.GET, PROGRESS)
+    serve(rsps, OLDER_JOBS["progress running"], responses.GET, PROGRESS)
+    serve(rsps, OLDER_JOBS["progress ready"], responses.GET, PROGRESS)
+    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
+
+    reply = run(scraper=KEYWORD, params=CABLE, limit=3)
+
+    assert list(reply) == ["scraper", "status", "job_id", "note", "count", "records"]
+    assert reply["status"] == "done" and reply["job_id"] == JOB and reply["count"] == 3
+    assert reply["scraper"] == {"id": AMAZON, "method": "discover_by_keyword"}
+    assert urls(rsps) == [
+        ("POST", "v3"),
+        ("GET", "progress"),
+        ("GET", "progress"),
+        ("GET", "progress"),
+        ("GET", "snapshot"),
+    ]
+    assert clock.slept == [5, 5, 5]
+    # The free requests carry no input: only the download names its format.
+    assert [query(call) for call in rsps.calls[1:]] == [{}, {}, {}, {"format": "json"}]
+
+
+def test_a_job_that_outlasts_the_wait_is_running_and_the_note_says_what_to_do(rsps, clock):
+    serve(rsps, SAID["discover still running"])
+    serve(rsps, OLDER_JOBS["progress running"], responses.GET, PROGRESS)
+
+    reply = run(scraper=KEYWORD, params=CABLE, limit=3)
+
+    assert list(reply) == ["scraper", "status", "job_id", "note", "count", "records"]
+    assert reply["status"] == "running" and reply["job_id"] == JOB
+    assert reply["count"] == 0 and reply["records"] == []
+    assert reply["note"] == (
+        STILL_RUNNING + " Repeat limit and fields in that call if you set them."
+    )
+    assert len(posts(rsps)) == 1 and len(rsps.calls) == 1 + 24
+    assert sum(clock.slept) == 120 and clock.now - 1000.0 == 120
+
+
+def test_a_pickup_waits_too(rsps, clock):
+    serve(rsps, OLDER_JOBS["snapshot running"], responses.GET, SNAPSHOT)
+    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
+    serve(rsps, OLDER_JOBS["progress running"], responses.GET, PROGRESS)
+    serve(rsps, OLDER_JOBS["progress ready"], responses.GET, PROGRESS)
+
+    reply = run(job_id=JOB, limit=3)
+
+    assert reply["status"] == "done" and reply["count"] == 3
+    assert urls(rsps) == [
+        ("GET", "snapshot"),
+        ("GET", "progress"),
+        ("GET", "progress"),
+        ("GET", "snapshot"),
+    ]
+    assert clock.slept == [5, 5]
+    assert len(posts(rsps)) == 0
+
+
+def test_a_pickup_that_outlasts_the_wait_is_running(rsps, clock):
+    serve(rsps, OLDER_JOBS["snapshot running"], responses.GET, SNAPSHOT)
+    serve(rsps, OLDER_JOBS["progress running"], responses.GET, PROGRESS)
+
+    reply = run(job_id=JOB)
+
+    assert reply == {
+        "status": "running",
+        "job_id": JOB,
+        "note": STILL_RUNNING,
+        "count": 0,
+        "records": [],
+    }
+    assert sum(clock.slept) == 120
+
+
+def test_wait_seconds_is_the_developers_setting(rsps, clock):
+    serve(rsps, SAID["discover still running"])
+    serve(rsps, OLDER_JOBS["progress running"], responses.GET, PROGRESS)
+
+    reply = run(BrightDataRunScraper(wait_seconds=12), scraper=KEYWORD, params=CABLE)
+
+    assert reply["status"] == "running"
+    assert "after this tool waited 12 seconds" in reply["note"]
+    assert clock.slept == [5, 5, 2]
+    with pytest.raises(ValueError):
+        BrightDataRunScraper(wait_seconds=-1)
+
+
+def test_a_job_that_is_ready_but_not_built_yet_is_asked_for_again(rsps, clock):
+    serve(rsps, SAID["discover still running"])
+    serve(rsps, OLDER_JOBS["progress ready"], responses.GET, PROGRESS)
+    serve(rsps, OLDER_JOBS["snapshot running"], responses.GET, SNAPSHOT)
+    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
+
+    reply = run(scraper=KEYWORD, params=CABLE, limit=3)
+
+    assert reply["status"] == "done" and reply["count"] == 3
+    assert clock.slept == [5, 5]
+
+
+def test_a_job_that_fails_while_waited_for_is_failed(rsps, clock):
+    # Written by hand, in the shape of the recorded progress replies.
+    serve(rsps, SAID["discover still running"])
+    rsps.add(responses.GET, PROGRESS, json={"status": "failed", "snapshot_id": JOB}, status=200)
+    rsps.add(responses.GET, SNAPSHOT, json={"status": "failed"}, status=202)
+
+    reply = run(scraper=KEYWORD, params=CABLE)
+
+    assert reply["status"] == "failed" and reply["job_id"] == JOB
+    assert reply["note"].startswith("The job ended without records")
+    assert clock.slept == [5]
+
+
+@pytest.mark.parametrize(
+    "trouble",
+    [
+        {"body": requests.exceptions.ReadTimeout("slow")},
+        {"body": requests.exceptions.ConnectionError("reset")},
+        {"body": "Bad Gateway", "status": 502},
+    ],
+)
+def test_trouble_while_waiting_never_loses_the_job_id_of_a_paid_job(rsps, clock, trouble):
+    serve(rsps, SAID["discover still running"])
+    rsps.add(responses.GET, PROGRESS, **trouble)
+    rsps.add(responses.GET, SNAPSHOT, **trouble)
+
+    reply = run(scraper=KEYWORD, params=CABLE)
+
+    assert reply["status"] == "running" and reply["job_id"] == JOB
+    assert 'Call this tool again with job_id "sd_example"' in reply["note"]
+    assert len(posts(rsps)) == 1
+    assert sum(clock.slept) == 120
+
+
+def test_one_look_that_fails_does_not_end_the_wait(rsps, clock):
+    serve(rsps, SAID["discover still running"])
+    rsps.add(responses.GET, PROGRESS, body=requests.exceptions.ConnectionError("reset"))
+    serve(rsps, OLDER_JOBS["progress ready"], responses.GET, PROGRESS)
+    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
+
+    reply = run(scraper=KEYWORD, params=CABLE, limit=3)
+
+    assert reply["status"] == "done" and reply["count"] == 3
+    assert clock.slept == [5, 5]
+
+
+def test_the_request_that_starts_a_job_is_sent_once_however_long_the_wait(rsps, clock):
+    for _ in range(3):
+        serve(rsps, SAID["discover still running"])
+    serve(rsps, OLDER_JOBS["progress running"], responses.GET, PROGRESS)
+    serve(rsps, OLDER_JOBS["snapshot running"], responses.GET, SNAPSHOT)
+    tool = BrightDataRunScraper()
+
+    started = run(tool, scraper=KEYWORD, params=CABLE)
+    run(tool, job_id=started["job_id"])
+
+    assert len(posts(rsps)) == 1
+    assert {call.request.method for call in rsps.calls[1:]} == {"GET"}
+
+
+def test_no_request_of_the_wait_is_given_more_than_a_minute(rsps, clock):
+    serve(rsps, SAID["discover still running"])
+    serve(rsps, OLDER_JOBS["progress running"], responses.GET, PROGRESS)
+
+    run(scraper=KEYWORD, params=CABLE)
+
+    timeouts = [call.request.req_kwargs.get("timeout") for call in rsps.calls]
+    assert timeouts[0] == 90
+    assert all(10 <= timeout <= 60 for timeout in timeouts[1:])
+    # Near the end of the wait a request gets the time that is left, 10 seconds at least.
+    assert timeouts[-1] == 10
+
+
+def test_the_description_tells_the_model_that_the_tool_waits():
+    description = BrightDataRunScraper().description
+
+    assert "The tool waits for a slow job to finish." in description
+    assert "30 seconds" not in description
