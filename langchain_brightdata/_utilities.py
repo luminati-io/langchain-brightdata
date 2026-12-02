@@ -14,9 +14,12 @@ from pydantic import BaseModel, ConfigDict, SecretStr, model_validator
 
 BRIGHTDATA_API_URL = "https://api.brightdata.com"
 
-# Seconds. Measured on 2026-11-25: POST /zone took 32-52 s, and a new zone went on
+# Seconds. How long one search may take. Measured 2026-12-01: Google jobs answered in 27 to 60 s
+# and Bing in 47 to 57 s, so a 60 s limit cut off answers that were on their way.
+# 120 s is the limit BrightDataWebFetch has.
+SEARCH_TIMEOUT = 120
+# Measured on 2026-11-25: POST /zone took 32-52 s, and a new zone went on
 # answering "not found" for up to 145 s after that.
-SEARCH_TIMEOUT = 60
 ZONE_CREATE_TIMEOUT = 120
 ZONE_READY_TIMEOUT = 240
 ZONE_READY_POLL = 5
