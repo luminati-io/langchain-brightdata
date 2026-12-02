@@ -15,7 +15,6 @@ import requests
 
 from langchain_brightdata import (
     BrightDataSERP,
-    BrightDataUnlocker,
     BrightDataWebFetch,
     BrightDataWebScraperAPI,
 )
@@ -104,19 +103,6 @@ def test_web_fetch_reports_a_missing_page() -> None:
 
     assert "Could not read" in text, (
         "A page that does not exist should come back as an error the agent can read. "
-        f"The tool returned: {_shown(text)}"
-    )
-
-
-def test_old_unlocker_reads_the_page_or_points_to_web_fetch() -> None:
-    """The deprecated tool needs an "unlocker" zone. Without one it must name the new tool."""
-    with pytest.warns(DeprecationWarning, match="BrightDataWebFetch"):
-        tool = BrightDataUnlocker()
-
-    text = _text(tool.invoke({"url": "https://example.com"}))
-
-    assert "Example Domain" in text or "BrightDataWebFetch" in text, (
-        "BrightDataUnlocker returned neither the page nor a pointer to BrightDataWebFetch. "
         f"The tool returned: {_shown(text)}"
     )
 

@@ -3,7 +3,7 @@ import re
 import time
 import urllib.parse
 import warnings
-from typing import Any, Dict, Literal, Optional
+from typing import Any, Dict, Optional
 
 import aiohttp
 import requests
@@ -19,8 +19,7 @@ SEARCH_TIMEOUT = 60
 ZONE_CREATE_TIMEOUT = 120
 ZONE_READY_TIMEOUT = 240
 ZONE_READY_POLL = 5
-# A request with no timeout can hang for ever. These two had none.
-UNLOCKER_TIMEOUT = 120
+# A request with no timeout can hang for ever.
 SCRAPER_TIMEOUT = 120
 
 # Only these two return structured results (measured 2026-11-26, 10 runs per engine).
@@ -169,68 +168,6 @@ class BrightDataAPIWrapper(BaseModel):
             "Authorization": f"Bearer {self.bright_data_api_key.get_secret_value()}",
             "Content-Type": "application/json"
         }
-
-class BrightDataUnlockerAPIWrapper(BrightDataAPIWrapper):
-    """Wrapper for Bright Data Web Unlocker API.
-    
-    This wrapper can be used with various Bright Data zones, including "Unlocker",
-    "scraper", and other API-accessible services.
-    """
-
-    def get_page_content(
-        self,
-        url: str,
-        zone: str = "unlocker",
-        format: Optional[Literal["raw"]] = "raw",
-        country: Optional[str] = None,
-        data_format: Optional[Literal["html", "markdown", "screenshot"]] = None,
-    ) -> Dict:
-        """Get content from a web page using Bright Data Web Unlocker.
-        
-        Args:
-            url: URL to access
-            zone: Bright Data zone (default "unlocker")
-            format: Response format ("raw" is standard)
-            country: Two-letter country code for geo-targeting (e.g., "us", "gb")
-            data_format: Content format type (html, markdown, screenshot)
-            disable_captcha: Whether to disable automatic CAPTCHA solving
-            custom_headers: Custom HTTP headers to send with the request
-            custom_cookies: Custom cookies to send with the request
-            expect_elements: Elements to wait for before returning the page
-            user_agent_type: Type of user agent to use (desktop or mobile)
-            
-        Returns:
-            Dictionary containing the response data
-        """
-        params = {
-            "zone": zone,
-            "url": url,
-            "format": format
-        }
-        
-        if country:
-            params["country"] = country
-        if data_format:
-            params["data_format"] = data_format
-        
-        params = {k: v for k, v in params.items() if v is not None}
-
-        response = requests.post(
-            f"{BRIGHTDATA_API_URL}/request",
-            json=params,
-            headers=self._get_headers(),
-            timeout=UNLOCKER_TIMEOUT,
-        )
-
-        if _zone_missing(response):
-            raise ValueError(
-                f'Bright Data zone "{zone}" does not exist in this account. BrightDataUnlocker '
-                "is deprecated: use BrightDataWebFetch, which reads pages with only an API key "
-                "and needs no zone."
-            )
-
-        return response.text
-    
 
 class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
     """Wrapper for the Bright Data Fetch API. Reads one page; needs no zone."""

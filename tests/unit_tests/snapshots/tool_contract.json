@@ -17,20 +17,6 @@
         "query"
       ]
     },
-    "BrightDataUnlocker": {
-      "name": "brightdata_Unlocker",
-      "description": "Access websites that might be geo-restricted or protected by anti-bot measures. Useful for retrieving content from websites that would normally block access. Returns page content, which can be in HTML, markdown, or screenshot format. Input should be a URL to access along with optional parameters for country, format, etc.",
-      "args": {
-        "url": "URL to access with the Bright Data Web Unlocker",
-        "format": "Format of the response content (raw is standard)",
-        "country": "Two-letter country code for geo-specific access.\n        \n        Set this when you need to view the website as if accessing from a specific country.\n        Example values: \"us\", \"gb\", \"de\", \"jp\", etc.\n        \n        Leave as None to use default country routing.\n        ",
-        "zone": "Bright Data zone to use for the request.\n        \n        The \"unlocker\" zone is optimized for accessing websites that might block regular requests.\n        \n        Default is \"unlocker\".\n        ",
-        "data_format": "Output format for the retrieved content.\n        \n        \"html\" - Returns the standard HTML content (default)\n        \"markdown\" - Returns content converted to markdown format (useful for LLM training)\n        \"screenshot\" - Returns a PNG screenshot of the rendered page\n        \n        Leave as None to use the default HTML format.\n        "
-      },
-      "required": [
-        "url"
-      ]
-    },
     "BrightDataWebFetch": {
       "name": "brightdata_web_fetch",
       "description": "Read one web page and return its content as markdown, including pages that block ordinary requests. Use it when you have a URL and need what the page says. Input is the page URL.",

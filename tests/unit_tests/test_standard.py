@@ -12,8 +12,6 @@ from langchain_tests.unit_tests import ToolsUnitTests
 from langchain_brightdata import (
     BrightDataSERP,
     BrightDataSERPAPIWrapper,
-    BrightDataUnlocker,
-    BrightDataUnlockerAPIWrapper,
     BrightDataWebFetch,
     BrightDataWebFetchAPIWrapper,
     BrightDataWebScraperAPI,
@@ -41,24 +39,6 @@ class TestBrightDataSERPStandard(ToolsUnitTests):
     @property
     def init_from_env_params(self) -> Tuple[Dict[str, str], Dict[str, Any], Dict[str, Any]]:
         return ENV, {}, {"api_wrapper": BrightDataSERPAPIWrapper(bright_data_api_key=ENV_KEY)}
-
-
-class TestBrightDataUnlockerStandard(ToolsUnitTests):
-    @property
-    def tool_constructor(self) -> Type[BrightDataUnlocker]:
-        return BrightDataUnlocker
-
-    @property
-    def tool_constructor_params(self) -> Dict[str, Any]:
-        return {"bright_data_api_key": API_KEY}
-
-    @property
-    def tool_invoke_params_example(self) -> Dict[str, Any]:
-        return {"url": "https://books.toscrape.com/"}
-
-    @property
-    def init_from_env_params(self) -> Tuple[Dict[str, str], Dict[str, Any], Dict[str, Any]]:
-        return ENV, {}, {"api_wrapper": BrightDataUnlockerAPIWrapper(bright_data_api_key=ENV_KEY)}
 
 
 class TestBrightDataWebFetchStandard(ToolsUnitTests):

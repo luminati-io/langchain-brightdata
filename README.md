@@ -24,7 +24,7 @@
 **langchain-brightdata** provides LangChain tools for [Bright Data](https://brightdata.com)'s web data APIs, enabling your AI agents to:
 
 - **Search** - Query search engines with geo-targeting and language customization
-- **Unlock** - Access geo-restricted or bot-protected websites
+- **Fetch** - Read any web page, including bot-protected ones
 - **Scrape** - Extract structured data from Amazon, LinkedIn, and 100+ domains
 
 ---
@@ -62,14 +62,14 @@ tool = BrightDataSERP(bright_data_api_key="your-api-key")
 ### 3. Use with LangChain agents
 
 ```python
-from langchain_brightdata import BrightDataSERP, BrightDataUnlocker, BrightDataWebScraperAPI
+from langchain_brightdata import BrightDataSERP, BrightDataWebFetch, BrightDataWebScraperAPI
 from langchain.agents import initialize_agent, AgentType
 from langchain_openai import ChatOpenAI
 
 # Initialize tools
 tools = [
     BrightDataSERP(),
-    BrightDataUnlocker(),
+    BrightDataWebFetch(),
     BrightDataWebScraperAPI()
 ]
 
@@ -123,34 +123,32 @@ Each search returns about 10 results. `results_count` no longer does anything, b
 
 ---
 
-### BrightDataUnlocker
+### BrightDataWebFetch
 
-Access any public website, bypassing geo-restrictions and bot protection.
+Read one web page, including pages that block ordinary requests. It needs only an API key: no zone is used or created.
 
 ```python
-from langchain_brightdata import BrightDataUnlocker
+from langchain_brightdata import BrightDataWebFetch
 
-unlocker = BrightDataUnlocker()
+fetch = BrightDataWebFetch()
 
-# Simple access
-content = unlocker.invoke("https://example.com")
+# Markdown by default
+content = fetch.invoke({"url": "https://example.com"})
 
-# With options
-content = unlocker.invoke({
-    "url": "https://example.com/restricted",
-    "country": "gb",
-    "data_format": "markdown"
-})
+# Plain text or the page source
+content = fetch.invoke({"url": "https://example.com", "format": "text"})
 ```
+
+A page that cannot be read comes back as an error that names the URL and the reason, never as page content.
 
 #### Parameters
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `url` | str | required | URL to access |
-| `zone` | str | `"unlocker"` | Bright Data zone name |
-| `country` | str | `None` | Two-letter country code |
-| `data_format` | str | `None` | `None` (HTML), `"markdown"`, `"screenshot"` |
+| `url` | str | required | Full URL of the page to read |
+| `format` | str | `"markdown"` | `"markdown"`, `"text"` (plain text) or `"html"` (page source) |
+
+`BrightDataUnlocker` was removed. Use `BrightDataWebFetch` instead.
 
 ---
 
@@ -312,18 +310,12 @@ Bright Data uses "zones" to manage different API configurations. You can set the
 #### Setting zone at initialization
 
 ```python
-from langchain_brightdata import BrightDataSERP, BrightDataUnlocker
+from langchain_brightdata import BrightDataSERP
 
 # SERP with custom zone
 serp = BrightDataSERP(
     bright_data_api_key="your-api-key",
     zone="my_serp_zone"
-)
-
-# Unlocker with custom zone
-unlocker = BrightDataUnlocker(
-    bright_data_api_key="your-api-key",
-    zone="my_unlocker_zone"
 )
 ```
 
@@ -342,7 +334,6 @@ results = serp.invoke({
 | Tool | Default Zone |
 |------|--------------|
 | `BrightDataSERP` | `serp` |
-| `BrightDataUnlocker` | `unlocker` |
 
 > **Note:** Zone names must match the zones configured in your [Bright Data dashboard](https://brightdata.com/cp/zones).
 

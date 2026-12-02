@@ -12,7 +12,7 @@ on what a real reply looks like.
 
 Version note: on langchain-core 1.x (1.2.5 and later) `invoke` fills every
 argument the caller left out from the input schema's defaults, which overrides
-the tool's own fields (BrightDataUnlocker(zone="x") still sends "unlocker", and
+the tool's own fields (BrightDataSERP(zone="x") still sends "serp", and
 BrightDataSERP sends brd_json=1 although its parse_results field is False). On
 0.3.x it does not. That is a bug for a later PR, so nothing here depends on it:
 SERP sets parse_results=True on the tool itself (not per call, so it still
@@ -29,10 +29,10 @@ import responses
 from langchain_core.tools import ToolException
 from responses import matchers
 
-from langchain_brightdata import BrightDataSERP, BrightDataUnlocker, BrightDataWebScraperAPI
+from langchain_brightdata import BrightDataSERP, BrightDataWebScraperAPI
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-FIXTURE_FILES = ["serp-api.json", "web-unlocker.json", "web-scraper-api.json"]
+FIXTURE_FILES = ["serp-api.json", "web-scraper-api.json"]
 
 REQUEST_URL = "https://api.brightdata.com/request"
 SCRAPE_URL = "https://api.brightdata.com/datasets/v3/scrape"
@@ -92,19 +92,6 @@ def test_serp_replays_recorded_reply(rsps):
     request, payload = sent(rsps)
     assert payload["zone"] == "serp"
     assert "brd_json=1" in payload["url"]
-    assert request.headers["Authorization"] == "Bearer test-key"
-
-
-def test_unlocker_replays_recorded_reply(rsps):
-    fixture = load("web-unlocker.json")
-    replay(rsps, REQUEST_URL, fixture)
-
-    output = BrightDataUnlocker().invoke({"url": "https://books.toscrape.com/"})
-
-    assert "Books to Scrape" in output
-    assert len(output) >= 1024
-    request, payload = sent(rsps)
-    assert payload == {"zone": "unlocker", "url": "https://books.toscrape.com/", "format": "raw"}
     assert request.headers["Authorization"] == "Bearer test-key"
 
 
@@ -175,4 +162,4 @@ def test_fixture_is_scrubbed(name):
 def test_recorded_zones_are_checked():
     # Guards the scrub test above from passing on fixtures that carry no zone.
     zones = [load(name)["meta"]["request"].get("zone") for name in FIXTURE_FILES]
-    assert sum(zone is not None for zone in zones) >= 2
+    assert sum(zone is not None for zone in zones) >= 1
