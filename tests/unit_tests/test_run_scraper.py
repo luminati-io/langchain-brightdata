@@ -630,39 +630,32 @@ def test_every_option_of_the_search_tool_is_accepted():
 
 
 def test_a_search_result_can_be_passed_on_as_it_is(rsps):
-    entry = {
-        "dataset_id": WALMART,
-        "name": "Walmart products",
-        "domain": "walmart.com",
-        "collection_methods": ["collect_by_url", "discover_by_keyword"],
-    }
-    inputs = [
-        {"name": "keyword", "required": True},
-        {"name": "domain", "required": True},
-        {"name": "all_variations", "required": False},
-    ]
-    details = {
-        "collection_methods": {
-            "collect_by_url": {"input_schema": [{"name": "url", "required": True}]},
-            "discover_by_keyword": {"input_schema": inputs},
-        }
-    }
-    rsps.add(responses.GET, "https://docs.brightdata.com/scrapers.json", json={"scrapers": [entry]})
-    rsps.add(responses.GET, f"https://docs.brightdata.com/scrapers/{WALMART}.json", json=details)
+    # The Walmart entry of the full catalogue, as Bright Data published it on 2026-12-02.
+    recorded = json.loads((FIXTURES / "search_scrapers" / "scrapers-full.json").read_text("utf-8"))
+    entry = next(item for item in recorded if item["id"] == WALMART)
+    rsps.add(responses.GET, "https://docs.brightdata.com/scrapers-full.json", json=[entry])
     serve(rsps, SAID["discover with fields"])
 
     found = json.loads(BrightDataSearchScrapers().invoke({"query": "walmart"}))
-    option = found["results"][0]["options"][1]
+    hit = found["results"][0]
+    option = next(o for o in hit["options"] if o["scraper"].endswith("/discover_by_keyword"))
     values = {"keyword": "coca cola 12 pack", "domain": "walmart.com"}
-    reply = run(scraper=option["scraper"], params={name: values[name] for name in option["params"]})
+    reply = run(
+        scraper=option["scraper"],
+        params={name: values[name] for name in option["params"]},
+        fields=hit["returns"][:2],
+    )
 
     assert option == {
         "scraper": f"{WALMART}/discover_by_keyword",
         "params": ["keyword", "domain"],
         "optional": ["all_variations"],
     }
+    assert hit["returns"][:2] == ["url", "final_price"]
     assert reply["scraper"] == {"id": WALMART, "method": "discover_by_keyword"}
     assert json.loads(rsps.calls[-1].request.body) == [values]
+    # The names in "returns" go to Bright Data as they are.
+    assert query(rsps.calls[-1])["custom_output_fields"] == "url|final_price"
 
 
 # The length of the reply.

@@ -169,7 +169,7 @@ Bright Data answers "still working" only after about a minute, so a limit under 
 
 ### BrightDataSearchScrapers
 
-Find the ready-made Bright Data scraper for a site, and the inputs it needs. It only finds scrapers. It does not run them. It reads Bright Data's public scraper catalogue, so it needs no API key and sends none.
+Find the ready-made Bright Data scraper for a site, the inputs it needs and the fields it returns. It only finds scrapers. It does not run them. It reads Bright Data's public scraper catalogue, so it needs no API key and sends none.
 
 ```python
 from langchain_brightdata import BrightDataSearchScrapers
@@ -181,18 +181,20 @@ found = search_scrapers.invoke({"query": "amazon products", "limit": 1})
 Use 1 to 3 simple keywords: a site name and a data type. The answer is one JSON string, best match first (shortened here to one of the five options):
 
 ```json
-{"query": "amazon products", "results": [{"name": "Amazon products", "site": "amazon.com", "options": [{"scraper": "gd_l7q7dkf244hwjntr0/discover_by_keyword", "params": ["keyword"], "optional": ["zipcode", "all_variations"]}]}], "unmatched_words": []}
+{"query": "amazon products", "results": [{"name": "Amazon products", "site": "amazon.com", "returns": ["title", "seller_name", "brand", "description", "initial_price", "currency", "availability", "reviews_count", "categories", "parent_asin", "... 97 more"], "options": [{"scraper": "gd_l7q7dkf244hwjntr0/discover_by_keyword", "params": ["keyword"], "optional": ["zipcode", "all_variations"]}]}], "unmatched_words": []}
 ```
 
-Each scraper has one option per way of collecting. `scraper` is what `BrightDataRunScraper` takes, `params` names the inputs that option needs, and `optional` names the ones it also accepts. `unmatched_words` holds the query words that no scraper mentions. A misspelled site name is repaired and reported, as `"corrections": {"linkedn": "linkedin"}`. A pasted URL or domain is searched by its site name.
+Each scraper has one option per way of collecting. `scraper` is what `BrightDataRunScraper` takes, `params` names the inputs that option needs, and `optional` names the ones it also accepts. `returns` names the first 10 fields of the scraper's records, in the catalogue's order, then how many more there are; these are the names `fields` of `BrightDataRunScraper` takes. When the methods of a scraper list different fields, those of `collect_by_url` are shown. `unmatched_words` holds the query words that no scraper mentions. A misspelled site name is repaired and reported, as `"corrections": {"linkedn": "linkedin"}`. A pasted URL or domain is searched by its site name.
 
-When there is something to say, a `note` comes right after `query`, before the results: no match, a word no scraper mentions, a corrected spelling, or inputs that could not be loaded (`params` is then `null`). `limit` is 1 to 10, default 5. The catalogue and the inputs of each returned scraper are kept in memory for 24 hours, so a repeated search sends no request. Loading inputs stops after 20 seconds in one search.
+When there is something to say, a `note` comes right after `query`, before the results: no match, a word no scraper mentions, a corrected spelling, or inputs that could not be loaded (`params` is then `null`). `limit` is 1 to 10, default 5.
+
+The first search downloads the full catalogue, [scrapers-full.json](https://docs.brightdata.com/scrapers-full.json) (one gzipped request of about 0.5 MB), and keeps the names it needs in memory for 24 hours, so a repeated search sends no request. If that file cannot be loaded, an earlier copy is used, and the next try comes 5 minutes later. With no copy at all, the short list (scrapers.json) and one details file per returned scraper stand in; loading those details stops after 20 seconds in one search.
 
 ---
 
 ### BrightDataRunScraper
 
-Run a ready-made scraper and get its records. Search first, then run: copy the `scraper` of the option you want, and give a value for each name in its `params`.
+Run a ready-made scraper and get its records. Search first, then run: copy the `scraper` of the option you want, and give a value for each name in its `params`. To keep only some fields, take their names from the `returns` of the search result.
 
 ```python
 import json
@@ -236,7 +238,7 @@ Bright Data bills the Web Scraper API per record. So the request that starts a r
 | `scraper` | str | none | `<dataset_id>/<method>`, as `BrightDataSearchScrapers` returns it. A dataset id alone means `collect_by_url` |
 | `params` | dict | none | The inputs of that option, by name. One input per call |
 | `limit` | int | `default_limit` | The most records to return |
-| `fields` | list of str | all | Keep only these fields of each record |
+| `fields` | list of str | all | Keep only these fields of each record. The search result's `returns` names them |
 | `job_id` | str | none | Pick up a job that was still running. `scraper` and `params` are not needed |
 
 Set these when creating the tool: `default_limit` (10), `max_limit` (1000, a higher `limit` is refused) and `wait_seconds` (120, how long one call waits for a slow job; 0 answers `running` at once). Every record comes back whole: the answer is never cut to a length, so use `limit` and `fields` to keep it small.

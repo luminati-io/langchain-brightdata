@@ -292,7 +292,8 @@ class BrightDataRunScraper(BaseTool):
     description: str = (
         "Run one of Bright Data's ready-made scrapers and get its records as JSON. "
         f'Use {SEARCH_TOOL} first: copy the "scraper" of the option you want, and give a '
-        'value for each name in its "params". One input per call. Records are paid for, so '
+        'value for each name in its "params". One input per call. Take the names for '
+        '"fields" from the "returns" of the search result. Records are paid for, so '
         "ask for no more than you need. "
         "The tool waits for a slow job to finish. If the answer still has status "
         '"running" and a job_id, call again with that job_id: that call waits for the job '

@@ -33,7 +33,7 @@
         "count_max": 1,
         "fields": ["name", "website"],
         "seconds_under": 90,
-        "chars_under": 50001
+        "chars_under": 80000
       }
     },
     {
