@@ -593,8 +593,12 @@ class BrightDataRunScraper(BaseTool):
             query["type"] = "discover_new"
             query["discover_by"] = method[len(DISCOVER):]
             query["limit_per_input"] = limit
-        if keep:
-            query["custom_output_fields"] = "|".join(keep)
+        # Bright Data adds discovery_input to the records of a discover run without being
+        # asked (seen with custom_output_fields on 2026-12-02), and the catalogue lists no
+        # such field. So it is never asked for: the tool keeps it when fields names it.
+        asked = [name for name in keep if name != _DISCOVERY_INPUT]
+        if asked:
+            query["custom_output_fields"] = "|".join(asked)
         # Sent once. Any second request here would start, and bill, a second job.
         try:
             response = requests.post(

@@ -50,6 +50,8 @@ AMAZON = "gd_l7q7dkf244hwjntr0"
 WALMART = "gd_l95fol7l1ru6rlo116"
 COMPANY = {"url": "https://www.linkedin.com/company/bright-data"}
 CABLE = {"keyword": "usb c cable"}
+# The "discovery_input" Bright Data put in each record of that search.
+SENT_BACK = {"keyword": "usb c cable", "zipcode": ""}
 DEAD = {"url": "https://www.amazon.com/dp/B08L5TNJHG"}
 KEYWORD = f"{AMAZON}/discover_by_keyword"
 
@@ -238,6 +240,26 @@ def test_discovery_input_is_kept_when_fields_names_it(rsps):
         "asin": "B088NRLMPV",
         "discovery_input": {"keyword": "usb c cable", "zipcode": ""},
     }
+
+
+def test_discovery_input_named_in_fields_is_not_asked_of_bright_data(rsps):
+    # The catalogue lists no such field, and Bright Data adds it to every record without
+    # being asked: the recording was asked for title, asin and final_price only.
+    serve(rsps, SAID["discover with fields"])
+
+    reply = run(scraper=KEYWORD, params=CABLE, limit=3, fields=["asin", "discovery_input"])
+
+    assert query(rsps.calls[0])["custom_output_fields"] == "asin"
+    assert reply["records"][1] == {"asin": "B088NRLMPV", "discovery_input": SENT_BACK}
+
+
+def test_discovery_input_alone_in_fields_asks_for_no_fields(rsps):
+    serve(rsps, SAID["discover with fields"])
+
+    reply = run(scraper=KEYWORD, params=CABLE, limit=3, fields=["discovery_input"])
+
+    assert "custom_output_fields" not in query(rsps.calls[0])
+    assert reply["records"] == [{"discovery_input": SENT_BACK}] * 3
 
 
 def test_a_value_in_a_list_is_a_value(rsps):
