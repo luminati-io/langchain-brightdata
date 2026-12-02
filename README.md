@@ -151,6 +151,8 @@ Most pages come back in a few seconds. A slow page is waited for up to 120 secon
 fetch = BrightDataWebFetch(timeout=180)
 ```
 
+If Bright Data answers HTTP 502 (a server error on its side), the tool asks once more.
+
 Bright Data answers "still working" only after about a minute, so a limit under 75 seconds leaves no time to follow a slow page. No request is sent after the limit; one that is already on its way can end a moment later.
 
 #### Parameters

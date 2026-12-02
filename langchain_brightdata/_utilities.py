@@ -49,6 +49,9 @@ FETCH_POLL_REPLY = 30
 # 10 from the 202 of /scrape, 1 or 5 from /progress, 30 from /snapshot). FETCH_POLL when it names none, FETCH_POLL_MAX at most.
 FETCH_POLL = 2
 FETCH_POLL_MAX = 10
+# A 502 from the first request is a server error at Bright Data's end. The request is
+# sent once more, as Bright Data's own MCP server does, when the limit leaves time for it.
+FETCH_RETRY_STATUS = 502
 # Bright Data's docs spell it "canceled"; its JS SDK checks "cancelled".
 _FETCH_ENDED = ("failed", "canceled", "cancelled")
 # A snapshot id goes into the address of the follow-up requests, so only plain ids are used.
@@ -240,22 +243,14 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
         deadline = time.monotonic() + timeout
         first_reply = min(FETCH_FIRST_REPLY, timeout)
         try:
-            response = requests.post(
-                f"{BRIGHTDATA_API_URL}/datasets/v3/scrape",
-                params={
-                    "dataset_id": FETCH_DATASET_ID,
-                    "format": "json",
-                    "include_errors": "true",
-                },
-                json=[{"url": url}],
-                headers=self._get_headers(),
-                timeout=first_reply,
-            )
+            response = self._scrape(url, first_reply)
         except requests.exceptions.Timeout:
             raise ValueError(
                 f"Could not read {url}: Bright Data sent no reply in "
                 f"{_seconds(first_reply)} seconds."
             ) from None
+        if response.status_code == FETCH_RETRY_STATUS:
+            response = self._scrape_again(url, response, deadline)
         if response.status_code == 202:
             response = self._follow_snapshot(url, response, deadline, timeout)
         # Every failure below carries what Bright Data replied, as sent. Nothing is added
@@ -290,6 +285,33 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
             f"(Bright Data replied: {_fetch_said(response)})."
         )
 
+
+    def _scrape(self, url: str, timeout: float) -> requests.Response:
+        return requests.post(
+            f"{BRIGHTDATA_API_URL}/datasets/v3/scrape",
+            params={"dataset_id": FETCH_DATASET_ID, "format": "json", "include_errors": "true"},
+            json=[{"url": url}],
+            headers=self._get_headers(),
+            timeout=timeout,
+        )
+
+    def _scrape_again(
+        self, url: str, failed: requests.Response, deadline: float
+    ) -> requests.Response:
+        """Send the request once more after a 502, and return the reply to report.
+
+        That is the second reply. When the limit leaves no time for a second request, or
+        it gets no reply, it is the first one: the last thing Bright Data said.
+        """
+        wait = _fetch_wait(failed)
+        reply_in = min(FETCH_FIRST_REPLY, deadline - time.monotonic() - wait)
+        if reply_in <= 0:
+            return failed
+        time.sleep(wait)
+        try:
+            return self._scrape(url, reply_in)
+        except requests.exceptions.RequestException:
+            return failed
 
     def _follow_snapshot(
         self, url: str, still_running: requests.Response, deadline: float, timeout: float
