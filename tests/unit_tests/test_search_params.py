@@ -77,7 +77,6 @@ def test_google_keeps_the_country_in_the_address_only(rsps):
         ("shop", "udm=28"),
         ("nws", "tbm=nws"),
         ("jobs", "ibp=htl;jobs"),
-        ("vid", "tbm=vid"),  # documented, and not one of the tool's own options
     ],
 )
 def test_google_search_types_are_the_documented_ones(rsps, search_type, sent):

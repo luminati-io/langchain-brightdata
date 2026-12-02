@@ -35,7 +35,8 @@ SEARCH_ENGINES = ("google", "bing")
 # Engine -> its names for the country and the language.
 _SEARCH_LOCALE = {"google": ("gl", "hl"), "bing": ("cc", "setLang")}
 # Google only: Bing has no parameter for a search type. "tbm=isch" was retired in March
-# 2026 in favour of "udm=2". A value not listed here is sent as "tbm=<value>".
+# 2026 in favour of "udm=2". A value not listed here is refused: sent as it is, a guess
+# such as "news" cost two paid calls and 144 seconds before it failed.
 _GOOGLE_SEARCH_TYPES = {
     "isch": "udm=2",
     "shop": "udm=28",
@@ -49,6 +50,13 @@ SEARCH_RETRY_WAIT = 15
 _RATE_LIMIT_CODES = ("sr_rate_limit", "bucket_rate_limit", "client_10110")
 # The 15-second block on one query. Sent as HTTP 429, but waiting does fix it.
 _QUERY_BLOCKED_CODES = ("failed_query_rejected", "repeat_query_rejected")
+# Bright Data says how long the block lasts: "after a minimum of 60 seconds".
+_BLOCKED_FOR = re.compile(r"minimum of (\d+) seconds")
+# What a country and a language code look like: "us", "de"; "en", "pt-BR", "zh-CN".
+_COUNTRY = re.compile(r"[A-Za-z]{2}")
+_LANGUAGE = re.compile(r"[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,4})?")
+# Device -> brd_mobile value. None and "desktop" send nothing.
+_DEVICES = {"mobile": "1", "ios": "ios", "android": "android"}
 
 # The Fetch API: one page per call, no zone. Tool format -> field in the reply.
 FETCH_DATASET_ID = "gd_m6gjtfmeh43we6cqc"
@@ -166,6 +174,13 @@ def _is_rate_limit(response: requests.Response) -> bool:
     return _real_status(response) == 429 or code in _RATE_LIMIT_CODES
 
 
+def _blocked_for(response: requests.Response) -> int:
+    """Seconds Bright Data says to wait before this query is tried again, 0 when it
+    names none."""
+    found = _BLOCKED_FOR.search(response.text or "")
+    return int(found.group(1)) if found else 0
+
+
 def _search_can_retry(response: requests.Response) -> bool:
     """False when the same request would get the same answer: a 4xx status or a rate limit.
 
@@ -191,7 +206,13 @@ def _final_for_a_new_zone(response: requests.Response) -> bool:
     return response.status_code >= 400 or bool(_error_code(response))
 
 
-def _search_error(response: requests.Response, engine: str, query: str, tries: int) -> str:
+def _search_error(
+    response: requests.Response,
+    engine: str,
+    query: str,
+    tries: int,
+    first: Optional[requests.Response] = None,
+) -> str:
     """What failed, the reply Bright Data sent, and a next step.
 
     The reason is always the text of the reply, unchanged. This function never names a
@@ -207,13 +228,17 @@ def _search_error(response: requests.Response, engine: str, query: str, tries: i
             "search settings against Bright Data's reply."
         )
     else:
-        next_step = (
-            f"You can search again after {SEARCH_RETRY_WAIT} seconds, or reword the query."
-        )
+        wait = max(_blocked_for(response), SEARCH_RETRY_WAIT)
+        next_step = f"You can search again after {wait} seconds, or reword the query."
     attempts = f"after {tries} tries" if tries > 1 else "and was not retried"
+    said = _reply(response)
+    if first is not None and _error_code(response) in _QUERY_BLOCKED_CODES:
+        # The second try met the block that the first failure set. The first reply is
+        # the reason the search failed, so it is shown too.
+        said = f"{_reply(first)}; and to the second try: {said}"
     return (
         f'{engine.capitalize()} search for "{query}" failed {attempts} '
-        f"(Bright Data replied: {_reply(response)}). {next_step}"
+        f"(Bright Data replied: {said}). {next_step}"
     )
 
 
@@ -495,9 +520,19 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
         # engine does not know, and the search then runs from a country of its choosing.
         country_name, language_name = _SEARCH_LOCALE[engine]
         if country:
+            if not _COUNTRY.fullmatch(str(country)):
+                raise ValueError(
+                    'country must be a two-letter country code such as "us" or "de". '
+                    f'Got "{country}".'
+                )
             params.append(f"{country_name}={country}")
 
         if language:
+            if not _LANGUAGE.fullmatch(str(language)):
+                raise ValueError(
+                    'language must be a language code such as "en", "de" or "pt-BR". '
+                    f'Got "{language}".'
+                )
             params.append(f"{language_name}={language}")
 
         if results_count is not None:
@@ -513,14 +548,19 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                     "setting for images, shopping, news or jobs. Leave search_type "
                     'empty, or set search_engine to "google".'
                 )
-            params.append(_GOOGLE_SEARCH_TYPES.get(search_type, f"tbm={search_type}"))
-        if device_type:
-            if device_type == "mobile":
-                params.append("brd_mobile=1")
-            elif device_type == "ios":
-                params.append("brd_mobile=ios")
-            elif device_type == "android":
-                params.append("brd_mobile=android")
+            if search_type not in _GOOGLE_SEARCH_TYPES:
+                raise ValueError(
+                    'search_type must be "isch" (images), "shop" (shopping), "nws" (news) '
+                    f'or "jobs", or empty for a web search. Got "{search_type}".'
+                )
+            params.append(_GOOGLE_SEARCH_TYPES[search_type])
+        if device_type and device_type != "desktop":
+            if device_type not in _DEVICES:
+                raise ValueError(
+                    'device_type must be "mobile", "ios" or "android", or empty for a '
+                    f'desktop. Got "{device_type}".'
+                )
+            params.append(f"brd_mobile={_DEVICES[device_type]}")
         
         if params:
             url += "&" + "&".join(params)
@@ -567,14 +607,22 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                 time.sleep(ZONE_READY_POLL)
 
         tries = 1
-        if _search_failed(response) and _search_can_retry(response):
+        # A block longer than the wait would only reject the second try as well.
+        if (
+            _search_failed(response)
+            and _search_can_retry(response)
+            and _blocked_for(response) <= SEARCH_RETRY_WAIT
+        ):
             time.sleep(SEARCH_RETRY_WAIT)
             tries = 2
+            first = response
             try:
                 response = self._send_search(request_params)
             except ValueError:
                 # The second try got no reply at all: report the reason from the first.
                 pass
+            if _search_failed(response):
+                raise ValueError(_search_error(response, search_engine, asked, tries, first))
         if _search_failed(response):
             raise ValueError(_search_error(response, search_engine, asked, tries))
 
