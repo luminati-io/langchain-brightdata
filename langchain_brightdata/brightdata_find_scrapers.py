@@ -3,7 +3,7 @@
 import json
 import re
 import time
-from typing import Any, Dict, List, Optional, Type
+from typing import Any, Dict, List, Optional, Tuple, Type
 
 import requests
 from langchain_core.callbacks import CallbackManagerForToolRun
@@ -17,8 +17,16 @@ CATALOGUE_URL = "https://docs.brightdata.com/scrapers.json"
 DETAILS_URL = "https://docs.brightdata.com/scrapers/{dataset_id}.json"
 # Seconds. Every request has this limit.
 REQUEST_TIMEOUT = 30
-# Seconds. The catalogue is kept in memory this long, then loaded again.
+# Seconds. The catalogue, and the details of each scraper, are kept in memory this long.
 CATALOGUE_TTL = 24 * 60 * 60
+# Seconds. After a reload of the catalogue fails, the old copy is used this long before the
+# next try, so a docs site that is down does not slow every search.
+CATALOGUE_RETRY_AFTER = 5 * 60
+# Seconds. All the details requests of one search get this much time together. The hits
+# that are left when it runs out come back without their inputs.
+DETAILS_BUDGET = 20
+# Characters of the query that the reply repeats.
+QUERY_ECHO_LIMIT = 200
 # A dataset id goes into the address of the details file, so only plain ids are used.
 _DATASET_ID = re.compile(r"[A-Za-z0-9_]+")
 # How much of a failure's own text an error message carries.
@@ -35,10 +43,10 @@ def _now() -> float:
     return time.monotonic()
 
 
-def _get_json(url: str) -> Any:
+def _get_json(session: requests.Session, url: str, timeout: float = REQUEST_TIMEOUT) -> Any:
     """GET a public JSON file. Raises ValueError with the reason when it cannot be read."""
     try:
-        response = requests.get(url, timeout=REQUEST_TIMEOUT)
+        response = session.get(url, timeout=timeout)
     except requests.exceptions.RequestException as e:
         raise ValueError(f"{type(e).__name__}: {e}"[:_REASON_LIMIT]) from None
     if response.status_code != 200:
@@ -49,9 +57,9 @@ def _get_json(url: str) -> Any:
         raise ValueError("the reply is not JSON") from None
 
 
-def _load_catalogue() -> List[Dict[str, Any]]:
+def _load_catalogue(session: requests.Session) -> List[Dict[str, Any]]:
     """Download the list of scrapers. Raises ValueError when it cannot be used."""
-    body = _get_json(CATALOGUE_URL)
+    body = _get_json(session, CATALOGUE_URL)
     scrapers = body.get("scrapers") if isinstance(body, dict) else None
     if not isinstance(scrapers, list):
         raise ValueError("the reply holds no list of scrapers")
@@ -67,12 +75,12 @@ def _load_catalogue() -> List[Dict[str, Any]]:
     return usable
 
 
-def _load_methods(dataset_id: str) -> Dict[str, Any]:
+def _load_methods(session: requests.Session, dataset_id: str, timeout: float) -> Dict[str, Any]:
     """The collection methods of one scraper, from its details file. {} when it cannot be read."""
     if not _DATASET_ID.fullmatch(dataset_id):
         return {}
     try:
-        details = _get_json(DETAILS_URL.format(dataset_id=dataset_id))
+        details = _get_json(session, DETAILS_URL.format(dataset_id=dataset_id), timeout)
     except ValueError:
         return {}
     methods = details.get("collection_methods") if isinstance(details, dict) else None
@@ -89,11 +97,15 @@ def _inputs(method: Any) -> Optional[Dict[str, Any]]:
     return {"required": required, "optional": len(fields) - len(required)}
 
 
-def _hit(scraper: Dict[str, Any]) -> Dict[str, Any]:
+def _tidy(text: Any) -> Any:
+    """A name or a site without spaces at the ends or doubled spaces inside."""
+    return " ".join(text.split()) if isinstance(text, str) else text
+
+
+def _hit(scraper: Dict[str, Any], described: Dict[str, Any]) -> Dict[str, Any]:
     """One result: the scraper and, per collection method, the inputs it needs."""
     listed = scraper.get("collection_methods")
     names = [name for name in listed if isinstance(name, str)] if isinstance(listed, list) else []
-    described = _load_methods(scraper["dataset_id"])
     # The catalogue's order first, then any method only the details file names.
     names += [name for name in described if name not in names]
     methods = []
@@ -102,14 +114,19 @@ def _hit(scraper: Dict[str, Any]) -> Dict[str, Any]:
         methods.append({"method": name, **inputs})
     return {
         "id": scraper["dataset_id"],
-        "name": scraper["name"],
-        "site": scraper.get("domain"),
+        "name": _tidy(scraper["name"]),
+        "site": _tidy(scraper.get("domain")),
         "methods": methods,
     }
 
 
 def _inputs_missing(hit: Dict[str, Any]) -> bool:
     return not hit["methods"] or any(method["required"] is None for method in hit["methods"])
+
+
+def _echo(query: str) -> str:
+    """The query as the reply repeats it: cut when it is very long."""
+    return query if len(query) <= QUERY_ECHO_LIMIT else query[:QUERY_ECHO_LIMIT] + "..."
 
 
 class BrightDataFindScrapersInput(BaseModel):
@@ -139,7 +156,8 @@ class BrightDataFindScrapers(BaseTool):
             tool = BrightDataFindScrapers()
             tool.invoke({"query": "amazon reviews"})
 
-    The catalogue is downloaded on the first search and kept in memory for 24 hours.
+    The catalogue is downloaded on the first search and kept in memory for 24 hours,
+    and so are the inputs of each scraper that a search returned.
     """
 
     name: str = "brightdata_find_scrapers"
@@ -157,22 +175,49 @@ class BrightDataFindScrapers(BaseTool):
 
     _catalogue: Optional[List[Dict[str, Any]]] = PrivateAttr(default=None)
     _loaded_at: float = PrivateAttr(default=0.0)
+    # No reload of the catalogue is tried before this time on the clock.
+    _retry_at: float = PrivateAttr(default=0.0)
+    # Dataset id -> (its collection methods, when they were loaded).
+    _details: Dict[str, Tuple[Dict[str, Any], float]] = PrivateAttr(default_factory=dict)
 
-    def _scrapers(self) -> List[Dict[str, Any]]:
+    def _scrapers(self, session: requests.Session) -> List[Dict[str, Any]]:
         """The catalogue: loaded on first use, then reused for 24 hours."""
-        if self._catalogue is not None and _now() - self._loaded_at < CATALOGUE_TTL:
-            return self._catalogue
+        now = _now()
+        if self._catalogue is not None:
+            if now - self._loaded_at < CATALOGUE_TTL or now < self._retry_at:
+                return self._catalogue
         try:
-            self._catalogue = _load_catalogue()
+            self._catalogue = _load_catalogue(session)
             self._loaded_at = _now()
         except ValueError as e:
-            # An earlier copy is better than no answer. The next call tries again.
+            # An earlier copy is better than no answer. It is used for a few minutes
+            # before the next try.
             if self._catalogue is None:
                 raise ValueError(
                     f"Could not load the Bright Data scraper catalogue from {CATALOGUE_URL} "
                     f"({e}). Try again in a moment."
                 ) from None
+            self._retry_at = _now() + CATALOGUE_RETRY_AFTER
         return self._catalogue
+
+    def _methods(
+        self, session: requests.Session, dataset_id: str, deadline: float
+    ) -> Optional[Dict[str, Any]]:
+        """The collection methods of one scraper, from memory when they are there.
+
+        {} when the details file cannot be read. None when the time for details ran out,
+        so it was not asked for.
+        """
+        kept = self._details.get(dataset_id)
+        if kept is not None and _now() - kept[1] < CATALOGUE_TTL:
+            return kept[0]
+        left = deadline - _now()
+        if left <= 0:
+            return None
+        methods = _load_methods(session, dataset_id, min(REQUEST_TIMEOUT, left))
+        if methods:
+            self._details[dataset_id] = (methods, _now())
+        return methods
 
     def _run(
         self,
@@ -181,27 +226,47 @@ class BrightDataFindScrapers(BaseTool):
         run_manager: Optional[CallbackManagerForToolRun] = None,
     ) -> str:
         """Find the scrapers that fit `query`."""
+        hits = []
+        out_of_time = []
         try:
-            found = search_catalogue(self._scrapers(), query, limit)
-            hits = [_hit(scraper) for scraper in found["results"]]
+            # One session, so the requests of a search share a connection.
+            with requests.Session() as session:
+                found = search_catalogue(self._scrapers(session), query, limit)
+                deadline = _now() + DETAILS_BUDGET
+                for scraper in found["results"]:
+                    described = self._methods(session, scraper["dataset_id"], deadline)
+                    if described is None:
+                        out_of_time.append(scraper["dataset_id"])
+                    hits.append(_hit(scraper, described or {}))
         except Exception as e:
             raise ToolException(str(e)) from e
 
         unmatched = found["unmatched_words"]
-        notes = []
+        corrections = found.get("corrections") or {}
+        notes = [f'Read "{word}" as "{name}".' for word, name in corrections.items()]
         if not hits:
             notes.append(NO_MATCH_NOTE)
         elif unmatched:
             words = ", ".join(f'"{word}"' for word in unmatched)
             notes.append(f"No scraper mentions {words}. The results fit the other words only.")
-        missing = [hit["id"] for hit in hits if _inputs_missing(hit)]
-        if missing:
+        failed = [hit["id"] for hit in hits if _inputs_missing(hit) and hit["id"] not in out_of_time]
+        if failed:
             notes.append(
-                f"The inputs could not be loaded for {', '.join(missing)}, so \"required\" is "
+                f"The inputs could not be loaded for {', '.join(failed)}, so \"required\" is "
                 "null there. Search again later to get them."
             )
+        if out_of_time:
+            notes.append(
+                f"Time ran out before the inputs were loaded for {', '.join(out_of_time)}, so "
+                '"required" is null there. Search again to get them.'
+            )
 
-        output: Dict[str, Any] = {"query": query, "results": hits, "unmatched_words": unmatched}
+        # The note comes before the results, so it is read first.
+        output: Dict[str, Any] = {"query": _echo(query)}
         if notes:
             output["note"] = " ".join(notes)
+        output["results"] = hits
+        output["unmatched_words"] = unmatched
+        if corrections:
+            output["corrections"] = corrections
         return json.dumps(output, ensure_ascii=False, separators=(",", ":"))

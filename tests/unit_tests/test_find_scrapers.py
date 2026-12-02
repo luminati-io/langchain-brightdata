@@ -149,6 +149,10 @@ def unmatched(query, catalogue=SHOPS):
     return search_catalogue(catalogue, query)["unmatched_words"]
 
 
+def no_results(*words):
+    return {"results": [], "unmatched_words": list(words), "corrections": {}}
+
+
 def test_the_scraper_that_holds_every_word_comes_first():
     found = search_catalogue(SHOPS, "amazon reviews")
 
@@ -169,7 +173,7 @@ def test_a_scraper_that_matches_no_word_is_dropped():
 def test_only_whole_words_match():
     # "mazon" and "ama" are inside "amazon", and "ebya" is not "ebay".
     for part in ("mazon", "ama", "ebya"):
-        assert search_catalogue(SHOPS, part) == {"results": [], "unmatched_words": [part]}
+        assert search_catalogue(SHOPS, part) == no_results(part)
 
 
 def test_case_and_punctuation_do_not_matter():
@@ -183,13 +187,13 @@ def test_case_and_punctuation_do_not_matter():
 def test_filler_words_are_dropped_and_not_listed_as_unmatched():
     found = search_catalogue(SHOPS, "get me all the data from walmart with a scraper")
 
-    assert found == {"results": [WALMART], "unmatched_words": []}
+    assert found == {"results": [WALMART], "unmatched_words": [], "corrections": {}}
 
 
 def test_a_query_of_filler_only_is_searched_as_written():
     assert search_catalogue(SHOPS, "the data") == {
         "results": [],
-        "unmatched_words": ["the", "data"],
+        "unmatched_words": ["the", "data"], "corrections": {},
     }
 
 
@@ -200,12 +204,77 @@ def test_singular_and_plural_are_the_same_word():
     assert names("car") == ["Cars listings"]
 
 
-def test_a_domain_is_matched_by_its_main_label():
+def test_a_domain_is_matched_by_its_site_label():
     assert names("argos.co.uk") == ["Argos products"]
     assert names("www.argos.co.uk") == ["Argos products"]
     assert names("google.com") == ["Google Maps reviews"]
     assert unmatched("argos.co.uk") == []
     assert unmatched("myspace.com") == ["myspace.com"]
+
+
+@pytest.mark.parametrize(
+    "host, name",
+    [
+        ("uk.linkedin.com", "LinkedIn people profiles"),
+        ("maps.google.com", "Google Maps reviews"),
+        ("www.ebay.com.au", "eBay products"),
+        ("shop.etsy.org.uk", "Etsy products"),
+        ("m.walmart.com", "Walmart products"),
+    ],
+)
+def test_the_site_is_the_last_label_before_the_ending(host, name):
+    # Not the first label: "uk", "maps", "shop" and "m" are not the site.
+    found = search_catalogue(SHOPS, host)
+
+    assert [entry["name"] for entry in found["results"]][:1] == [name]
+    assert {entry["domain"] for entry in found["results"]} == {found["results"][0]["domain"]}
+    assert found["unmatched_words"] == []
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.walmart.com/ip/12345",
+        "http://walmart.com",
+        "https://www.walmart.com:443/search?q=tv#top",
+        "walmart.com/ip/12345",
+        "HTTPS://WWW.WALMART.COM/IP/12345",
+    ],
+)
+def test_a_pasted_url_is_searched_by_its_host(url):
+    assert search_catalogue(SHOPS, url) == {
+        "results": [WALMART],
+        "unmatched_words": [],
+        "corrections": {},
+    }
+
+
+def test_a_url_and_a_word_can_be_searched_together():
+    assert names("https://www.amazon.com/dp/B0CHX1W1XY reviews")[0] == "Amazon Reviews"
+    assert unmatched("https://www.amazon.com/dp/B0CHX1W1XY reviews") == []
+
+
+def test_a_url_of_a_site_the_catalogue_lacks_is_unmatched_as_written():
+    assert unmatched("https://www.myspace.com/tom") == ["https://www.myspace.com/tom"]
+
+
+def test_a_slash_alone_does_not_make_a_word_a_url():
+    # "amazon/walmart" is two words that must both be in one scraper.
+    assert search_catalogue(SHOPS, "amazon/walmart")["results"] == []
+
+
+def test_the_ending_of_a_domain_is_not_a_searchable_word():
+    # Every scraper here is on a .com or .uk domain. That says nothing about the site.
+    for ending in ("com", "uk"):
+        assert names(ending) == []
+    assert unmatched("walmart com") == ["com"]
+    assert names("walmart com") == ["Walmart products"]
+
+
+def test_an_ending_still_matches_a_name_that_holds_it():
+    uk_shop = scraper("gd_uk1", "Amazon UK products", "amazon.co.uk")
+
+    assert names("uk", catalogue=SHOPS + [uk_shop]) == ["Amazon UK products"]
 
 
 def test_a_rare_word_outranks_a_common_one():
@@ -242,12 +311,27 @@ def test_a_repaired_word_ranks_with_the_other_words():
         "Instagram - Profiles",
     ]
     assert found["unmatched_words"] == []
+    assert found["corrections"] == {"linkedn": "linkedin"}
+
+
+def test_each_repair_is_reported_with_the_site_name_as_the_catalogue_spells_it():
+    # The index folds "google" to "googl". The report shows the real spelling.
+    found = search_catalogue(SHOPS, "gooogle walmrt reviews")
+
+    assert found["corrections"] == {"gooogle": "google", "walmrt": "walmart"}
+    assert found["unmatched_words"] == []
+    assert found["results"][0] is GOOGLE_REVIEWS
+
+
+def test_there_are_no_corrections_when_every_word_is_known_or_unmatched():
+    assert search_catalogue(SHOPS, "walmart products")["corrections"] == {}
+    assert search_catalogue(SHOPS, "myspace ebya")["corrections"] == {}
 
 
 @pytest.mark.parametrize("word", ["ebya", "amzn", "esty", "myspace", "best", "companies"])
 def test_a_short_or_unrelated_unknown_word_stays_unmatched(word):
     # Four letters are too few to repair, and the longer words are near no site name.
-    assert search_catalogue(SHOPS, word) == {"results": [], "unmatched_words": [word]}
+    assert search_catalogue(SHOPS, word) == no_results(word)
 
 
 def test_unmatched_words_do_not_hide_the_results_for_the_other_words():
@@ -265,20 +349,37 @@ def test_unmatched_words_are_listed_once_in_query_order():
 
 
 def test_a_dataset_id_is_matched_against_ids_only():
-    odd = scraper("gd_other", "gd_l95 notes", "example.com")
+    odd = scraper("gd_other", "gd_l95f notes", "example.com")
 
     found = search_catalogue(SHOPS + [odd], "gd_l95fol7l1ru6rlo116")
 
-    assert found == {"results": [WALMART], "unmatched_words": []}
+    assert found == {"results": [WALMART], "unmatched_words": [], "corrections": {}}
     # A part of an id finds it too, and the name that holds the same text does not count.
-    assert search_catalogue(SHOPS + [odd], "gd_l95")["results"] == [WALMART]
+    assert search_catalogue(SHOPS + [odd], "gd_l95f")["results"] == [WALMART]
     assert search_catalogue(SHOPS, "GD_L95FOL7L1RU6RLO116")["results"] == [WALMART]
+
+
+@pytest.mark.parametrize("word", ["gd_", "gd_l", "gd_l95"])
+def test_a_gd_word_of_6_characters_or_fewer_is_not_an_id(word):
+    # "gd_" is inside every id. Used as an id it would return the whole catalogue.
+    assert search_catalogue(SHOPS, word) == {
+        "results": [],
+        "unmatched_words": [word],
+        "corrections": {},
+    }
+
+
+def test_a_short_gd_word_is_an_ordinary_word():
+    gd_shop = scraper("gd_zz9", "GD accessories", "gd.com")
+
+    assert search_catalogue(SHOPS + [gd_shop], "gd_")["results"] == [gd_shop]
+    assert len(search_catalogue(SHOPS, "gd_l95f")["results"]) == 1
 
 
 def test_an_id_and_a_word_can_be_searched_together():
     found = search_catalogue(SHOPS, "gd_nope walmart")
 
-    assert found == {"results": [WALMART], "unmatched_words": ["gd_nope"]}
+    assert found == {"results": [WALMART], "unmatched_words": ["gd_nope"], "corrections": {}}
 
 
 def test_the_result_holds_at_most_limit_entries():
@@ -318,11 +419,11 @@ def test_equal_names_keep_the_catalogue_order():
 
 
 def test_an_empty_query_matches_nothing():
-    assert search_catalogue(SHOPS, "  ") == {"results": [], "unmatched_words": []}
+    assert search_catalogue(SHOPS, "  ") == no_results()
 
 
 def test_an_empty_catalogue_matches_nothing():
-    assert search_catalogue([], "amazon") == {"results": [], "unmatched_words": ["amazon"]}
+    assert search_catalogue([], "amazon") == no_results("amazon")
 
 
 def test_entries_that_are_not_objects_are_skipped():
@@ -339,6 +440,7 @@ def test_returns_compact_json_with_the_inputs_of_each_method(rsps):
 
     assert ": " not in text and ", " not in text and "\n" not in text
     reply = json.loads(text)
+    # No note and no corrections when there is nothing to say.
     assert list(reply) == ["query", "results", "unmatched_words"]
     assert reply["query"] == "amazon products"
     assert reply["unmatched_words"] == []
@@ -605,7 +707,7 @@ def test_a_failed_load_is_tried_again_on_the_next_search(rsps):
     assert find(tool, "walmart")["results"][0]["name"] == "Walmart products"
 
 
-def test_an_old_copy_is_used_when_the_reload_fails(rsps, monkeypatch):
+def test_an_old_copy_is_used_when_the_reload_fails_and_no_retry_for_5_minutes(rsps, monkeypatch):
     clock = {"now": 0.0}
     monkeypatch.setattr(brightdata_find_scrapers, "_now", lambda: clock["now"])
     rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [WALMART]})
@@ -618,9 +720,220 @@ def test_an_old_copy_is_used_when_the_reload_fails(rsps, monkeypatch):
     find(tool, "products")
     clock["now"] += DAY + 1
     assert [hit["name"] for hit in find(tool, "products")["results"]] == ["Walmart products"]
-    # The old copy is not kept for another day: the next search asks again.
+    assert urls(rsps).count(CATALOGUE_URL) == 2
+
+    # For 5 minutes the old copy answers and the docs site is left alone.
+    clock["now"] += 5 * 60 - 1
+    assert [hit["name"] for hit in find(tool, "products")["results"]] == ["Walmart products"]
+    assert urls(rsps).count(CATALOGUE_URL) == 2
+
+    clock["now"] += 1
     assert len(find(tool, "products")["results"]) == 2
     assert urls(rsps).count(CATALOGUE_URL) == 3
+
+
+def test_with_no_copy_at_all_every_search_tries_again(rsps):
+    rsps.add(responses.GET, CATALOGUE_URL, status=503)
+    rsps.add(responses.GET, CATALOGUE_URL, status=503)
+    tool = BrightDataFindScrapers()
+
+    assert "Could not load" in tool.invoke({"query": "walmart"})
+    assert "Could not load" in tool.invoke({"query": "walmart"})
+    assert urls(rsps).count(CATALOGUE_URL) == 2
+
+
+# The details of each scraper are kept too, and one search has 20 seconds for them.
+
+
+def test_details_are_fetched_once_and_reused_for_24_hours(rsps, monkeypatch):
+    clock = {"now": 50.0}
+    monkeypatch.setattr(brightdata_find_scrapers, "_now", lambda: clock["now"])
+    serve(rsps, details={AMAZON["dataset_id"]: AMAZON_DETAILS})
+    tool = BrightDataFindScrapers()
+    amazon = details_url(AMAZON["dataset_id"])
+
+    first = find(tool, "amazon")
+    assert len(rsps.calls) == 4  # the catalogue and three scrapers
+
+    clock["now"] += DAY - 1
+    assert find(tool, "amazon") == first
+    assert find(tool, "amazon products", limit=1)["results"][0] == first["results"][0]
+    assert len(rsps.calls) == 4
+
+    # A scraper not seen before is the only one asked for.
+    find(tool, "amazon walmart")
+    assert urls(rsps)[4:] == [details_url(WALMART["dataset_id"])]
+
+    clock["now"] += 1
+    find(tool, "gd_l7q7dkf244hwjntr0")
+    assert urls(rsps).count(amazon) == 2
+
+
+def test_each_tool_keeps_its_own_details(rsps):
+    serve(rsps)
+
+    find(BrightDataFindScrapers(), "walmart")
+    find(BrightDataFindScrapers(), "walmart")
+
+    assert urls(rsps).count(details_url(WALMART["dataset_id"])) == 2
+
+
+def test_details_that_failed_are_asked_for_again(rsps):
+    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [WALMART]})
+    rsps.add(responses.GET, details_url(WALMART["dataset_id"]), status=503)
+    rsps.add(responses.GET, details_url(WALMART["dataset_id"]), json=url_only(WALMART))
+    tool = BrightDataFindScrapers()
+
+    assert find(tool, "walmart")["results"][0]["methods"][0]["required"] is None
+    again = find(tool, "walmart")
+    assert again["results"][0]["methods"][0]["required"] == ["url"]
+    assert "note" not in again
+
+
+def slow_details(rsps, clock, entry, seconds):
+    """Serve a details file that takes `seconds` on the fake clock."""
+
+    def reply(request):
+        clock["now"] += seconds
+        return (200, {}, json.dumps(url_only(entry)))
+
+    rsps.add_callback(responses.GET, details_url(entry["dataset_id"]), callback=reply)
+
+
+def test_details_stop_after_20_seconds_and_the_rest_come_back_without_inputs(rsps, monkeypatch):
+    clock = {"now": 0.0}
+    monkeypatch.setattr(brightdata_find_scrapers, "_now", lambda: clock["now"])
+    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [AMAZON, REVIEWS, SELLERS]})
+    slow_details(rsps, clock, AMAZON, 12)
+    slow_details(rsps, clock, REVIEWS, 8)
+    tool = BrightDataFindScrapers()
+
+    reply = find(tool, "amazon")
+
+    products, reviews, sellers = reply["results"]
+    assert products["methods"][0]["required"] == ["url"]
+    assert reviews["methods"][0]["required"] == ["url"]
+    assert sellers == {
+        "id": SELLERS["dataset_id"],
+        "name": "amazon sellers info",
+        "site": "amazon.com",
+        "methods": [{"method": "collect_by_url", "required": None, "optional": None}],
+    }
+    assert reply["note"] == (
+        f"Time ran out before the inputs were loaded for {SELLERS['dataset_id']}, so "
+        '"required" is null there. Search again to get them.'
+    )
+    # The third details file was never asked for.
+    assert len(rsps.calls) == 3
+
+    # The next search has its own 20 seconds, and the two that were loaded are kept.
+    slow_details(rsps, clock, SELLERS, 1)
+    assert "note" not in find(tool, "amazon")
+    assert len(rsps.calls) == 4
+
+
+def test_a_details_request_never_waits_longer_than_the_time_left(rsps, monkeypatch):
+    clock = {"now": 0.0}
+    monkeypatch.setattr(brightdata_find_scrapers, "_now", lambda: clock["now"])
+    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [AMAZON, REVIEWS]})
+    slow_details(rsps, clock, AMAZON, 14)
+    slow_details(rsps, clock, REVIEWS, 1)
+
+    find(BrightDataFindScrapers(), "amazon")
+
+    assert [call.request.req_kwargs.get("timeout") for call in rsps.calls] == [30, 20, 6]
+
+
+def test_details_from_memory_need_no_time(rsps, monkeypatch):
+    clock = {"now": 0.0}
+    monkeypatch.setattr(brightdata_find_scrapers, "_now", lambda: clock["now"])
+    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [AMAZON, REVIEWS, SELLERS]})
+    slow_details(rsps, clock, AMAZON, 1)
+    slow_details(rsps, clock, SELLERS, 1)
+    slow_details(rsps, clock, REVIEWS, 25)
+    slow_details(rsps, clock, AMAZON, 1)
+    tool = BrightDataFindScrapers()
+
+    find(tool, "sellers")
+    # "amazon" returns products, reviews, sellers. Reviews uses up the time, and sellers
+    # is still answered, from memory.
+    reply = find(tool, "amazon")
+
+    assert [hit["methods"][0]["required"] for hit in reply["results"]] == [["url"]] * 3
+    assert "note" not in reply
+
+
+# The shape of the reply.
+
+
+def test_the_note_comes_right_after_the_query(rsps):
+    serve(rsps)
+
+    reply = find(BrightDataFindScrapers(), "walmart profiles")
+
+    assert list(reply) == ["query", "note", "results", "unmatched_words"]
+    assert list(find(BrightDataFindScrapers(), "myspace")) == [
+        "query",
+        "note",
+        "results",
+        "unmatched_words",
+    ]
+
+
+def test_a_corrected_spelling_is_reported(rsps):
+    serve(rsps)
+
+    reply = find(BrightDataFindScrapers(), "wallmart products")
+
+    assert list(reply) == ["query", "note", "results", "unmatched_words", "corrections"]
+    assert reply["query"] == "wallmart products"
+    assert reply["corrections"] == {"wallmart": "walmart"}
+    assert reply["note"] == 'Read "wallmart" as "walmart".'
+    assert reply["results"][0]["name"] == "Walmart products"
+    assert reply["unmatched_words"] == []
+
+
+def test_a_correction_and_an_unmatched_word_share_the_note(rsps):
+    serve(rsps)
+
+    note = find(BrightDataFindScrapers(), "wallmart profiles")["note"]
+
+    assert note == (
+        'Read "wallmart" as "walmart". No scraper mentions "profiles". '
+        "The results fit the other words only."
+    )
+
+
+def test_a_long_query_is_cut_in_the_reply(rsps):
+    serve(rsps)
+    long_query = "walmart " + "x" * 5000
+
+    reply = find(BrightDataFindScrapers(), long_query)
+
+    assert reply["query"] == long_query[:200] + "..."
+    assert reply["results"][0]["name"] == "Walmart products"
+
+
+def test_a_query_of_200_characters_is_not_cut(rsps):
+    serve(rsps)
+    query = "walmart " + "x" * 192
+
+    assert find(BrightDataFindScrapers(), query)["query"] == query
+
+
+def test_spaces_around_and_inside_a_name_or_site_are_tidied(rsps):
+    untidy = [
+        scraper("gd_b1", " Booking Listings Search", "booking.com"),
+        scraper("gd_b2", "Booking -  Hotel  reviews ", " booking.com "),
+    ]
+    serve(rsps, untidy)
+
+    reply = find(BrightDataFindScrapers(), "booking")
+
+    assert sorted((hit["name"], hit["site"]) for hit in reply["results"]) == [
+        ("Booking - Hotel reviews", "booking.com"),
+        ("Booking Listings Search", "booking.com"),
+    ]
 
 
 # What is sent.
@@ -655,12 +968,16 @@ def test_a_key_passed_by_mistake_is_not_sent_either(rsps):
         assert "secret-key" not in str(dict(call.request.headers)) + call.request.url
 
 
-def test_every_request_has_a_30_second_timeout(rsps):
+def test_every_request_has_a_timeout_of_30_seconds_at_most(rsps):
     serve(rsps)
 
     find(BrightDataFindScrapers(), "amazon reviews")
 
-    assert [call.request.req_kwargs.get("timeout") for call in rsps.calls] == [30] * 5
+    waits = [call.request.req_kwargs.get("timeout") for call in rsps.calls]
+    assert len(waits) == 5
+    assert waits[0] == 30
+    # The details requests share 20 seconds.
+    assert all(0 < wait <= 20 for wait in waits[1:])
 
 
 # The async path. The tool has no _arun of its own: like the other tools here, LangChain
