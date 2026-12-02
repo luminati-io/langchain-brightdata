@@ -1,0 +1,63 @@
+{
+  "_note": "Replies of POST https://api.brightdata.com/datasets/v3/scrape (dataset gd_m6gjtfmeh43we6cqc) captured on 2026-11-30. The key is the request that was sent. Bodies are as sent.",
+  "wrong key": {
+    "status": 401,
+    "content_type": "text/html; charset=utf-8",
+    "body": "Invalid credentials"
+  },
+  "no key": {
+    "status": 401,
+    "content_type": "text/html; charset=utf-8",
+    "body": "Credentials are missing"
+  },
+  "empty key": {
+    "status": 401,
+    "content_type": "text/html; charset=utf-8",
+    "body": "Auth method is not supported"
+  },
+  "url is not a url": {
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "body": "{\"error\":\"Invalid input provided\",\"code\":\"validation_error\",\"type\":\"validation\",\"line\":\"{\\\"url\\\":\\\"not a url\\\"}\",\"index\":1,\"errors\":[[\"url\",\"This field must be a valid url\"]]}"
+  },
+  "url missing": {
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "body": "{\"error\":\"Invalid input provided\",\"code\":\"validation_error\",\"type\":\"validation\",\"line\":\"{}\",\"index\":1,\"errors\":[[\"url\",\"Required field\"]]}"
+  },
+  "url without scheme": {
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "body": "{\"error\":\"Invalid input provided\",\"code\":\"validation_error\",\"type\":\"validation\",\"line\":\"{\\\"url\\\":\\\"example.com\\\"}\",\"index\":1,\"errors\":[[\"url\",\"This field must be a valid url\"]]}"
+  },
+  "empty list": {
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "body": "No data to trigger"
+  },
+  "unknown dataset": {
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "body": "dataset does not exist"
+  },
+  "unknown host": {
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "body": "[\n  {\n    \"timestamp\": \"2026-11-30T14:44:36.365Z\",\n    \"input\": {\n      \"url\": \"https://this-host-does-not-exist-7f3a9c.example\"\n    },\n    \"error\": \"Crawler error: Navigation failed for https://this-host-does-not-exist-7f3a9c.example/: Could not resolve host this-host-does-not-exist-7f3a9c.example. Check host name is correctly spelled and retry. If host is properly spelled or can only be resolved from a specific region contact brightdata support for DNS support.\",\n    \"error_code\": \"proxy\"\n  }\n]"
+  },
+  "dead page": {
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "body": "[\n  {\n    \"timestamp\": \"2026-11-30T14:44:51.962Z\",\n    \"input\": {\n      \"url\": \"https://example.com/this-page-is-missing-404\"\n    },\n    \"error\": \"The navigation resulted in a dead page (404 status code)\",\n    \"error_code\": \"dead_page\"\n  }\n]"
+  },
+  "non-html (image)": {
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "body": "[\n  {\n    \"timestamp\": \"2026-11-30T14:44:54.278Z\",\n    \"input\": {\n      \"url\": \"https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png\"\n    },\n    \"error\": \"Crawler error: Navigation failed for https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png: this endpoint is not supported\",\n    \"error_code\": \"proxy\"\n  }\n]"
+  },
+  "ftp url": {
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "body": "{\"error\":\"Invalid input provided\",\"code\":\"validation_error\",\"type\":\"validation\",\"line\":\"{\\\"url\\\":\\\"ftp://example.com/file\\\"}\",\"index\":1,\"errors\":[[\"url\",\"This field must be a valid url\"]]}"
+  }
+}

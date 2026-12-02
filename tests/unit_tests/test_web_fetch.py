@@ -4,6 +4,7 @@ RECORD copies the fields Bright Data returned for https://example.com on
 2026-11-25. ERROR_RECORD copies a dead-page reply from the same API.
 
 Slow pages (a 202 reply, and no reply at all) are in test_web_fetch_slow_page.py.
+Pages that cannot be read are in test_web_fetch_errors.py.
 """
 
 import json
@@ -93,39 +94,6 @@ def test_page_error_is_reported_not_returned_as_content(rsps):
     assert "Could not read https://example.com/missing" in result
     assert "dead page" in result
     assert "dead_page" in result
-
-
-def test_page_with_no_text_is_an_error(rsps):
-    reply(rsps, [dict(RECORD, markdown="", html2text="  ", page_html="")])
-
-    result = BrightDataWebFetch().invoke({"url": PAGE})
-
-    assert "returned no text" in result
-
-
-def test_empty_reply_is_an_error(rsps):
-    reply(rsps, [])
-
-    assert "returned nothing" in BrightDataWebFetch().invoke({"url": PAGE})
-
-
-def test_bad_key_says_so(rsps):
-    rsps.add(responses.POST, SCRAPE_URL, body="Invalid token", status=401)
-
-    result = BrightDataWebFetch().invoke({"url": PAGE})
-
-    assert "401" in result
-    assert "Invalid token" in result
-    assert "API key" in result
-
-
-def test_other_http_errors_carry_status_and_text(rsps):
-    rsps.add(responses.POST, SCRAPE_URL, body="bad input", status=400)
-
-    result = BrightDataWebFetch().invoke({"url": PAGE})
-
-    assert "400" in result
-    assert "bad input" in result
 
 
 def test_wrapper_raises_so_developers_can_catch(rsps):

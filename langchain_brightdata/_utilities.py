@@ -1,4 +1,5 @@
 """Utility for Bright Data API interactions."""
+import json
 import re
 import time
 import urllib.parse
@@ -257,35 +258,36 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
             ) from None
         if response.status_code == 202:
             response = self._follow_snapshot(url, response, deadline, timeout)
-        if response.status_code in (401, 403):
-            raise ValueError(
-                f"Could not read {url}: Bright Data refused the API key "
-                f"(HTTP {response.status_code}: {response.text[:200]}). Check BRIGHT_DATA_API_KEY."
-            )
+        # Every failure below carries what Bright Data replied, as sent. Nothing is added
+        # about the cause: the reply is the only thing known about it.
         if response.status_code >= 400:
-            raise ValueError(
-                f"Could not read {url}: Bright Data answered HTTP {response.status_code}: "
-                f"{response.text[:200]}"
-            )
+            raise ValueError(f"Could not read {url} (Bright Data replied: {_fetch_said(response)}).")
 
-        records = response.json()
+        try:
+            records = response.json()
+        except ValueError:
+            records = None
         record = records[0] if isinstance(records, list) and records else None
         if not isinstance(record, dict):
-            raise ValueError(f"Could not read {url}: Bright Data returned nothing. Try once more.")
-        if record.get("error_code") or record.get("error"):
             raise ValueError(
-                f"Could not read {url}: {record.get('error') or 'the page failed'} "
-                f"({record.get('error_code') or 'no error code'})"
+                f"Could not read {url}: the reply holds no page "
+                f"(Bright Data replied: {_fetch_said(response)})."
             )
+        # A page error is shown whole: Bright Data's reason often ends after the URL.
+        error, code = record.get("error"), record.get("error_code")
+        if error or code:
+            said = " ".join([_as_sent(error)] * bool(error) + [f"({_as_sent(code)})"] * bool(code))
+            raise ValueError(f"Could not read {url}: {said}")
 
         # A page can lack one format (for example markdown); fall back to the readable ones.
-        for name in [format] + [other for other in ("markdown", "text") if other != format]:
+        tried = [format] + [other for other in ("markdown", "text") if other != format]
+        for name in tried:
             content = record.get(FETCH_FIELDS[name])
             if isinstance(content, str) and content.strip():
                 return content
         raise ValueError(
-            f"Could not read {url}: the page returned no text. "
-            "It probably needs JavaScript or blocked the request."
+            f"Could not read {url}: the reply holds no {', '.join(tried[:-1])} or {tried[-1]} "
+            f"(Bright Data replied: {_fetch_said(response)})."
         )
 
 
@@ -364,11 +366,20 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
                 continue
 
 
+def _as_sent(value: Any) -> str:
+    """A value from a JSON reply, written as JSON when it is not text."""
+    if isinstance(value, str):
+        return value
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _cut(said: str) -> str:
+    return said[:_SAID_LIMIT] + "..." if len(said) > _SAID_LIMIT else said
+
+
 def _fetch_said(response: requests.Response) -> str:
     """What Bright Data replied, as it was sent: the status and the body."""
-    said = (response.text or "").strip()
-    if len(said) > _SAID_LIMIT:
-        said = said[:_SAID_LIMIT] + "..."
+    said = _cut((response.text or "").strip())
     if not said:
         return f"HTTP {response.status_code} with an empty reply"
     return f"HTTP {response.status_code}: {said}"
