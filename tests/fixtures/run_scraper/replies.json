@@ -1,0 +1,244 @@
+{
+  "_note": "Replies of the Bright Data Web Scraper API captured on 2026-12-02 for BrightDataRunScraper: POST https://api.brightdata.com/datasets/v3/scrape and GET /datasets/v3/snapshot/{id}. \"sent\" is the query string and the JSON body of the request, \"seconds\" how long the reply took. Bodies are as sent, with three changes: the snapshot id is replaced by sd_example; \"collect done\" lost the fields employees, updates, similar, affiliated, alumni and alumni_information (people and long lists; the reply was 50,105 characters); \"job ready\" lost every field longer than 600 characters (the reply was 91,929 characters, 104 to 106 fields per record). Datasets: gd_l1vikfnt1wgvvqz95w LinkedIn company, gd_l7q7dkf244hwjntr0 Amazon products, gd_l95fol7l1ru6rlo116 Walmart products.",
+  "collect done": {
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "seconds": 4.1,
+    "sent": {
+      "query": {
+        "dataset_id": "gd_l1vikfnt1wgvvqz95w",
+        "format": "json",
+        "include_errors": "true"
+      },
+      "body": [
+        {
+          "url": "https://www.linkedin.com/company/bright-data"
+        }
+      ]
+    },
+    "body": "[\n  {\n    \"id\": \"bright-data\",\n    \"name\": \"Bright Data\",\n    \"country_code\": \"US,IL\",\n    \"locations\": [\n      \"625 2nd St, San Francisco, California 94107, US\",\n      \"Greater Tel Aviv, Israel 42507, IL\"\n    ],\n    \"followers\": 53032,\n    \"employees_in_linkedin\": 435,\n    \"about\": \"Bright Data is the leading web data infrastructure powering AI and BI, trusted by over 50,000 companies - from top AI innovators to global leaders in eCommerce, financial services, market research, cybersecurity, travel, martech, and beyond. Our platform enables teams to seamlessly discover, access, extract, and interact with web data at unmatched scale, speed, and accuracy - including global proxy networks, automated web unlocking, advanced browsing technology, and ready-to-ingest petabyte-scale datasets.\",\n    \"specialties\": \"price intelligence, web data collection, brand monitoring, brand protection, ad verification, data collection, data, market research, web research, social account management, ecommerce tools, alternative data, and AI Agents\",\n    \"company_size\": \"501-1,000 employees\",\n    \"organization_type\": \"Privately Held\",\n    \"industries\": \"Software Development\",\n    \"website\": \"https://brdta.com/3go77R5\",\n    \"company_id\": \"4000016\",\n    \"headquarters\": \"San Francisco, California\",\n    \"image\": \"https://media.licdn.com/dms/image/v2/D4D3DAQGYvUl7WvXT0Q/image-scale_191_1128/B4DZyalYjpHEAc-/0/1772120019465/bright_data_cover?e=2147483647&v=beta&t=qPVzQK1cX_k-D4g5hEElJizVZcCYsm8tj-zeP0EC8nM\",\n    \"logo\": \"https://media.licdn.com/dms/image/v2/D4E0BAQHfQMczcuM6Fw/company-logo_200_200/B4EZtP2cAVJQAI-/0/1766571229617/bright_data_logo?e=2147483647&v=beta&t=_Vj8cnbgi3NUXGjVZX--aUdOgM9bHilcUkAJSQSN6x0\",\n    \"url\": \"https://www.linkedin.com/company/bright-data\",\n    \"formatted_locations\": [\n      \"625 2nd St, San Francisco, California 94107, US\",\n      \"Greater Tel Aviv, Israel 42507, IL\"\n    ],\n    \"get_directions_url\": [\n      {\n        \"directions_url\": \"https://www.bing.com/maps?where=625+2nd+St+San+Francisco+94107+California+US&trk=org-locations_url\"\n      },\n      {\n        \"directions_url\": \"https://www.bing.com/maps?where=Greater+Tel+Aviv+42507+Israel+IL&trk=org-locations_url\"\n      }\n    ],\n    \"description\": \"Bright Data | 53,032 followers on LinkedIn. Bright Data is the leading web data infrastructure powering AI and BI, trusted by over 50,000 companies - from top AI innovators to global leaders in eCommerce, financial services, market research, cybersecurity, travel, martech, and beyond. Our platform enables teams to seamlessly discover, access, extract, and interact with web data at unmatched scale, speed, and accuracy - including global proxy networks, automated web unlocking, advanced browsing technology, and ready-to-ingest petabyte-scale datasets.\",\n    \"additional_information\": \"Additional jobs info: Engineer (555,845 open jobs). Sales Director (83,949 open jobs). Head of Sales (12,761 open jobs). Developer (258,935 open jobs). Analyst (694,057 open jobs). Student (634,404 open jobs). Account Executive (71,457 open jobs). Director (1,220,357 open jobs). Manager (1,880,925 open jobs). President (92,709 open jobs). Vice President (235,270 open jobs). Talent Acquisition Specialist (20,363 open jobs). Software Engineer (300,699 open jobs). Project Manager (253,048 open jobs). Sales Manager (310,050 open jobs). Account Manager (121,519 open jobs). Associate (1,091,945 open jobs). Scientist (48,969 open jobs). Cyber Security Specialist (20,744 open jobs). Strategic Account Executive (37,453 open jobs)\",\n    \"country_codes_array\": [\n      \"US\",\n      \"IL\"\n    ],\n    \"website_simplified\": \"brdta.com\",\n    \"unformatted_about\": \"\\n              Bright Data is the leading web data infrastructure powering AI and BI, trusted by over 50,000 companies - from top AI innovators to global leaders in eCommerce, financial services, market research, cybersecurity, travel, martech, and beyond.\\n\\nOur platform enables teams to seamlessly discover, access, extract, and interact with web data at unmatched scale, speed, and accuracy - including global proxy networks, automated web unlocking, advanced browsing technology, and ready-to-ingest petabyte-scale datasets.\\n          \",\n    \"timestamp\": \"2026-12-02T14:21:58.323Z\",\n    \"input\": {\n      \"url\": \"https://www.linkedin.com/company/bright-data\"\n    }\n  }\n]"
+  },
+  "collect with limit_per_input and fields": {
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "seconds": 19.2,
+    "sent": {
+      "query": {
+        "dataset_id": "gd_l1vikfnt1wgvvqz95w",
+        "format": "json",
+        "include_errors": "true",
+        "limit_per_input": 3,
+        "custom_output_fields": "name|followers"
+      },
+      "body": [
+        {
+          "url": "https://www.linkedin.com/company/bright-data"
+        }
+      ]
+    },
+    "body": "[\n  {\n    \"name\": \"Bright Data\",\n    \"followers\": 53032\n  }\n]"
+  },
+  "discover still running": {
+    "status": 202,
+    "content_type": "application/json; charset=utf-8",
+    "headers": {
+      "retry-after": "30"
+    },
+    "seconds": 25.6,
+    "sent": {
+      "query": {
+        "dataset_id": "gd_l7q7dkf244hwjntr0",
+        "format": "json",
+        "include_errors": "true",
+        "type": "discover_new",
+        "discover_by": "keyword",
+        "limit_per_input": 3
+      },
+      "body": [
+        {
+          "keyword": "usb c cable"
+        }
+      ]
+    },
+    "body": "{\"snapshot_id\":\"sd_example\",\"status\":\"closing\",\"message\":\"Snapshot is not ready yet, try again in 30s\"}"
+  },
+  "discover with fields": {
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "seconds": 51.4,
+    "sent": {
+      "query": {
+        "dataset_id": "gd_l7q7dkf244hwjntr0",
+        "format": "json",
+        "include_errors": "true",
+        "custom_output_fields": "title|asin|final_price",
+        "type": "discover_new",
+        "discover_by": "keyword",
+        "limit_per_input": 3
+      },
+      "body": [
+        {
+          "keyword": "usb c cable"
+        }
+      ]
+    },
+    "body": "[\n  {\n    \"title\": \"USB C to USB C Cable, 3-Pack [3.3/6.6/10FT] 60W PD Fast Charging Nylon Braided Cord with Aluminum Alloy Connectors for iPhone 18/17/16, Samsung S25/S24, iPad, MacBook (3, Black, 3.3+6.6+10FT)\",\n    \"asin\": \"B0HFJXBV2D\",\n    \"final_price\": 8.99,\n    \"discovery_input\": {\n      \"keyword\": \"usb c cable\",\n      \"zipcode\": \"\"\n    }\n  },\n  {\n    \"title\": \"Anker USB C to USB C Cable, 60W Fast Charging Cable (2-Pack, 6 ft, Black)\",\n    \"asin\": \"B088NRLMPV\",\n    \"final_price\": 9.99,\n    \"discovery_input\": {\n      \"keyword\": \"usb c cable\",\n      \"zipcode\": \"\"\n    }\n  },\n  {\n    \"title\": \"Teeind USB C Cable 6ft 5Pack, 3A Fast Charging Nylon Braided Type C Cord\",\n    \"asin\": \"B08FYNN55Z\",\n    \"final_price\": 9.99,\n    \"discovery_input\": {\n      \"keyword\": \"usb c cable\",\n      \"zipcode\": \"\"\n    }\n  }\n]"
+  },
+  "job ready": {
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "seconds": 1.5,
+    "sent": {
+      "query": {
+        "format": "json"
+      },
+      "body": null
+    },
+    "body": "[\n  {\n    \"title\": \"Anker USB C to USB C Cable, 60W Fast Charging Cable (2-Pack, 6 ft, Black)\",\n    \"seller_name\": \"AnkerDirect\",\n    \"brand\": \"Anker\",\n    \"initial_price\": 9.99,\n    \"currency\": \"USD\",\n    \"availability\": \"In Stock\",\n    \"reviews_count\": 92378,\n    \"categories\": [\n      \"Electronics\",\n      \"Computers & Accessories\",\n      \"Computer Accessories & Peripherals\",\n      \"Cables & Accessories\",\n      \"Cables & Interconnects\",\n      \"USB Cables\"\n    ],\n    \"parent_asin\": \"B0DRYBKGR2\",\n    \"asin\": \"B088NRLMPV\",\n    \"buybox_seller\": \"AnkerDirect\",\n    \"number_of_sellers\": 1,\n    \"root_bs_rank\": 1,\n    \"answered_questions\": 0,\n    \"domain\": \"https://www.amazon.com/\",\n    \"images_count\": 7,\n    \"url\": \"https://www.amazon.com/dp/B088NRLMPV?th=1&psc=1&language=en_US&currency=USD\",\n    \"video_count\": 2,\n    \"image_url\": \"https://m.media-amazon.com/images/I/71k0d1eTetL._AC_SL1500_.jpg\",\n    \"item_weight\": \"3.52 ounces\",\n    \"rating\": 4.7,\n    \"seller_id\": \"A294P4X9EWVXLJ\",\n    \"image\": \"https://m.media-amazon.com/images/I/71k0d1eTetL._AC_SL1500_.jpg\",\n    \"model_number\": \"A8753\",\n    \"manufacturer\": \"Anker\",\n    \"department\": \"Electronics\",\n    \"plus_content\": true,\n    \"upc\": \"194644034061\",\n    \"video\": true,\n    \"final_price_high\": null,\n    \"final_price\": 9.99,\n    \"delivery\": [\n      \"FREE delivery December 7 - 9 on orders shipped by Amazon over $35\",\n      \"Or Prime members get FREE delivery Today 5 PM - 10 PM on eligible orders. Order within 8 hrs 18 mins. Join Prime\"\n    ],\n    \"buybox_prices\": {\n      \"final_price\": 9.99,\n      \"unit_price\": \"$5.00 / count\"\n    },\n    \"input_asin\": \"B088NRLMPV\",\n    \"origin_url\": \"https://www.amazon.com/\",\n    \"bought_past_month\": 10000,\n    \"is_available\": true,\n    \"root_bs_category\": \"USB Cables\",\n    \"bs_category\": null,\n    \"bs_rank\": null,\n    \"badge\": \"#1 Best Seller\",\n    \"subcategory_rank\": null,\n    \"amazon_choice\": false,\n    \"images\": [\n      \"https://m.media-amazon.com/images/I/71k0d1eTetL._AC_SL1500_.jpg\",\n      \"https://m.media-amazon.com/images/I/71uYJy6BgzL._AC_SL1500_.jpg\",\n      \"https://m.media-amazon.com/images/I/51aEEE7pdHL._AC_SL1500_.jpg\",\n      \"https://m.media-amazon.com/images/I/711-QEEI1FL._AC_SL1500_.jpg\",\n      \"https://m.media-amazon.com/images/I/71aFQZzzTuL._AC_SL1500_.jpg\",\n      \"https://m.media-amazon.com/images/I/71B9LhZX5nL._AC_SL1500_.jpg\",\n      \"https://m.media-amazon.com/images/I/71kD2I0GsmL._AC_SL1500_.jpg\"\n    ],\n    \"prices_breakdown\": null,\n    \"country_of_origin\": null,\n    \"seller_url\": \"https://www.amazon.com/sp?ie=UTF8&seller=A294P4X9EWVXLJ&asin=B088NRLMPV\",\n    \"customer_says\": \"Customers find the USB cable to be well-made, durable, and fast-charging, with great compatibility working well with type-C devices and Android Auto. They appreciate its length, with one customer noting it's perfect for back seat charging, and consider it worth the price. The reliability aspect receives mixed feedback - while some customers report no issues, others mention cables failing within six months.\",\n    \"sustainability_features\": [\n      {\n        \"title\": \"Carbon impact\",\n        \"description\": \"Carbon emissions from the lifecycle of this product were measured, reduced and/or offset.  ClimatePartner Verified\",\n        \"links\": null\n      }\n    ],\n    \"climate_pledge_friendly\": false,\n    \"videos\": [\n      \"https://www.amazon.com/vdp/0f979c7aa18745b1a52455f7f9b04ea2\",\n      \"https://www.amazon.com/vdp/0e4be7b988224849a08aa3b805a472ba\"\n    ],\n    \"other_sellers_prices\": null,\n    \"downloadable_videos\": [\n      \"https://m.media-amazon.com/images/S/vse-vms-transcoding-artifact-us-east-1-prod/1248ac60-f361-4ae2-9eb1-b80b6bb638b7/default.jobtemplate.hls.m3u8\",\n      \"https://m.media-amazon.com/images/S/vse-vms-transcoding-artifact-us-east-1-prod/0397c394-f6ff-4743-b8cc-e46d0e069bc1/default.vertical.jobtemplate.hls.m3u8\"\n    ],\n    \"editorial_reviews\": null,\n    \"about_the_author\": null,\n    \"zipcode\": \"11001\",\n    \"coupon\": null,\n    \"sponsered\": false,\n    \"store_url\": null,\n    \"ships_from\": \"Amazon\",\n    \"city\": null,\n    \"customers_say\": {\n      \"text\": \"Customers find the USB cable to be well-made, durable, and fast-charging, with great compatibility working well with type-C devices and Android Auto. They appreciate its length, with one customer noting it's perfect for back seat charging, and consider it worth the price. The reliability aspect receives mixed feedback - while some customers report no issues, others mention cables failing within six months.\",\n      \"keywords\": {\n        \"positive\": [\n          \"Quality\",\n          \"Functionality\",\n          \"Durability\",\n          \"Charging speed\",\n          \"Value for money\",\n          \"Compatibility\",\n          \"Length\"\n        ],\n        \"negative\": null,\n        \"mixed\": [\n          \"Reliability\"\n        ]\n      }\n    },\n    \"max_quantity_available\": 99,\n    \"variations_values\": [\n      {\n        \"variant_name\": \"Color\",\n        \"values\": [\n          \"Black\",\n          \"Red\",\n          \"Silver\"\n        ]\n      },\n      {\n        \"variant_name\": \"Size\",\n        \"values\": [\n          \"1 ft (2-Pack)\",\n          \"3.3 ft (2-Pack)\",\n          \"6 ft (2-Pack)\",\n          \"6 ft (5-Pack)\"\n        ]\n      },\n      {\n        \"variant_name\": \"Total product quantity\",\n        \"values\": [\n          \"2 Count\",\n          \"4 Count (2 Packs of 2)\",\n          \"5 Count\"\n        ]\n      }\n    ],\n    \"language\": null,\n    \"return_policy\": \"FREE refund/replacement until Jan 31, 2027\",\n    \"inactive_buy_box\": {\n      \"delivery\": null\n    },\n    \"buybox_seller_rating\": null,\n    \"premium_brand\": false,\n    \"amazon_prime\": true,\n    \"coupon_description\": null,\n    \"all_badges\": null,\n    \"sponsored\": false,\n    \"variant_attributes\": [\n      {\n        \"name\": \"Color\",\n        \"value\": \"Black\"\n      },\n      {\n        \"name\": \"Size\",\n        \"value\": \"6 ft (2-Pack)\"\n      },\n      {\n        \"name\": \"Total product quantity\",\n        \"value\": \"2 Count\"\n      }\n    ],\n    \"target_countries\": [\n      \"us\"\n    ],\n    \"category_urls\": [\n      \"https://www.amazon.com/electronics-store/b/ref=dp_bc_1?ie=UTF8&node=172282\",\n      \"https://www.amazon.com/computer-pc-hardware-accessories-add-ons/b/ref=dp_bc_2?ie=UTF8&node=541966\",\n      \"https://www.amazon.com/Computer-Accessories-Supplies/b/ref=dp_bc_3?ie=UTF8&node=172456\",\n      \"https://www.amazon.com/Cables-Accessories/b/ref=dp_bc_4?ie=UTF8&node=23666438011\",\n      \"https://www.amazon.com/Cables-Interconnects-Computer-Accessories-Supplies/b/ref=dp_bc_5?ie=UTF8&node=172463\",\n      \"https://www.amazon.com/USB-Cables/b/ref=dp_bc_6?ie=UTF8&node=464394\"\n    ],\n    \"safety_information\": null,\n    \"subcategory_link\": null,\n    \"all_inactive_buy_box\": null,\n    \"is_frequently_returned_item_badge\": false,\n    \"frequently_returned_item_message\": null,\n    \"is_customers_usually_keep\": false,\n    \"title_badge\": null,\n    \"review_videos\": null,\n    \"bought_past_month_text\": \"10K+ bought in past month\",\n    \"is_high_price\": false,\n    \"title_highlight\": \"For iPhone 18 / 17 Series, iPad mini 6, and More\",\n    \"title_clean\": \"Anker USB C to USB C Cable, 60W Fast Charging Cable (2-Pack, 6 ft, Black)\",\n    \"brand_url\": null,\n    \"variant_condition\": null,\n    \"is_aplus_premium\": true,\n    \"buying_option_type\": null,\n    \"selected_format\": null,\n    \"reviews_breakdown\": [\n      {\n        \"1_star\": 2,\n        \"2_star\": 1,\n        \"3_star\": 2,\n        \"4_star\": 8,\n        \"5_star\": 87\n      }\n    ],\n    \"timestamp\": \"2026-12-02T14:21:37.056Z\",\n    \"input\": {\n      \"url\": \"https://www.amazon.com/Anker-Charging-MacBook-Galaxy-Charger/dp/B088NRLMPV\",\n      \"asin\": \"B088NRLMPV\",\n      \"origin_url\": \"https://www.amazon.com/\",\n      \"zipcode\": \"\"\n    },\n    \"discovery_input\": {\n      \"keyword\": \"usb c cable\",\n      \"zipcode\": \"\"\n    }\n  },\n  {\n    \"title\": \"USB to USB C Cable, USB A to USB C Cable (3FT+6FT) Car Carplay Charger Cord\",\n    \"seller_name\": \"HK LEBAI TECHNOLOGY LIMITED\",\n    \"brand\": \"LDHTY\",\n    \"initial_price\": 7.99,\n    \"currency\": \"USD\",\n    \"availability\": \"In Stock\",\n    \"reviews_count\": 7431,\n    \"categories\": [\n      \"Electronics\",\n      \"Computers & Accessories\",\n      \"Computer Accessories & Peripherals\",\n      \"Cables & Accessories\",\n      \"Cables & Interconnects\",\n      \"USB Cables\"\n    ],\n    \"parent_asin\": \"B0FR25YV6P\",\n    \"asin\": \"B0DDQ9HSRJ\",\n    \"buybox_seller\": \"HK LEBAI TECHNOLOGY LIMITED\",\n    \"number_of_sellers\": 1,\n    \"root_bs_rank\": 14,\n    \"answered_questions\": 0,\n    \"domain\": \"https://www.amazon.com/\",\n    \"images_count\": 7,\n    \"url\": \"https://www.amazon.com/dp/B0DDQ9HSRJ?th=1&psc=1&language=en_US&currency=USD\",\n    \"video_count\": 2,\n    \"image_url\": \"https://m.media-amazon.com/images/I/61bdXHOG7XL._SL1280_.jpg\",\n    \"rating\": 4.5,\n    \"seller_id\": \"A2MMDKFVXD4EYY\",\n    \"image\": \"https://m.media-amazon.com/images/I/61bdXHOG7XL._SL1280_.jpg\",\n    \"model_number\": \"C3\",\n    \"manufacturer\": \"LDHTY\",\n    \"department\": \"Electronics\",\n    \"plus_content\": true,\n    \"video\": true,\n    \"final_price_high\": null,\n    \"final_price\": 7.99,\n    \"delivery\": [\n      \"FREE delivery Tuesday, December 8 on orders shipped by Amazon over $35\",\n      \"Or Prime members get FREE delivery Today 5 PM - 10 PM on eligible orders. Order within 8 hrs 18 mins. Join Prime\"\n    ],\n    \"buybox_prices\": {\n      \"final_price\": 7.99,\n      \"unit_price\": \"$0.89 / feet\"\n    },\n    \"input_asin\": \"B0DDQ9HSRJ\",\n    \"origin_url\": \"https://www.amazon.com/\",\n    \"bought_past_month\": 10000,\n    \"is_available\": true,\n    \"root_bs_category\": \"USB Cables\",\n    \"bs_category\": null,\n    \"bs_rank\": null,\n    \"badge\": \"Amazon's  Choice\",\n    \"subcategory_rank\": null,\n    \"amazon_choice\": true,\n    \"images\": [\n      \"https://m.media-amazon.com/images/I/61bdXHOG7XL._SL1280_.jpg\",\n      \"https://m.media-amazon.com/images/I/71zDLqRBZ6L._SL1500_.jpg\",\n      \"https://m.media-amazon.com/images/I/71KTpfh-acL._SL1500_.jpg\",\n      \"https://m.media-amazon.com/images/I/71RCDW8fe2L._SL1500_.jpg\",\n      \"https://m.media-amazon.com/images/I/71RONrvLTiL._SL1500_.jpg\",\n      \"https://m.media-amazon.com/images/I/510YMQIlvVL._SL1500_.jpg\",\n      \"https://m.media-amazon.com/images/I/71pWdB7T0EL._SL1500_.jpg\"\n    ],\n    \"prices_breakdown\": null,\n    \"country_of_origin\": null,\n    \"from_the_brand\": null,\n    \"seller_url\": \"https://www.amazon.com/sp?ie=UTF8&seller=A2MMDKFVXD4EYY&asin=B0DDQ9HSRJ\",\n    \"sustainability_features\": null,\n    \"climate_pledge_friendly\": false,\n    \"videos\": [\n      \"https://www.amazon.com/vdp/0e536c3a94b045b4a6198cab9a53d187\",\n      \"https://www.amazon.com/vdp/099efb7288554f298c080a0a234c9a14\"\n    ],\n    \"downloadable_videos\": [\n      \"https://m.media-amazon.com/images/S/vse-vms-transcoding-artifact-us-east-1-prod/3d186ba4-cdeb-4dd5-a0af-e183e653bdf7/default.jobtemplate.hls.m3u8\",\n      \"https://m.media-amazon.com/images/S/vse-vms-transcoding-artifact-us-east-1-prod/771de95b-57fa-4acb-b7c6-251033ed13ee/default.jobtemplate.hls.m3u8\"\n    ],\n    \"editorial_reviews\": null,\n    \"about_the_author\": null,\n    \"zipcode\": \"11001\",\n    \"coupon\": null,\n    \"sponsered\": false,\n    \"store_url\": null,\n    \"ships_from\": \"Amazon\",\n    \"city\": null,\n    \"max_quantity_available\": 49,\n    \"variations_values\": [\n      {\n        \"variant_name\": \"Size\",\n        \"values\": [\n          \"3ft+3ft\",\n          \"3ft+6ft\",\n          \"6ft+6ft\",\n          \"10ft+10ft\"\n        ]\n      },\n      {\n        \"variant_name\": \"Color\",\n        \"values\": [\n          \"Black\",\n          \"Pink\",\n          \"White\"\n        ]\n      }\n    ],\n    \"language\": null,\n    \"return_policy\": \"FREE refund/replacement until Jan 31, 2027\",\n    \"inactive_buy_box\": {\n      \"delivery\": null\n    },\n    \"buybox_seller_rating\": null,\n    \"premium_brand\": false,\n    \"amazon_prime\": true,\n    \"coupon_description\": null,\n    \"all_badges\": [\n      \"Amazon's  Choice\"\n    ],\n    \"sponsored\": false,\n    \"variant_attributes\": [\n      {\n        \"name\": \"Size\",\n        \"value\": \"3ft+6ft\"\n      },\n      {\n        \"name\": \"Color\",\n        \"value\": \"White\"\n      }\n    ],\n    \"target_countries\": [\n      \"us\"\n    ],\n    \"category_urls\": [\n      \"https://www.amazon.com/electronics-store/b/ref=dp_bc_1?ie=UTF8&node=172282\",\n      \"https://www.amazon.com/computer-pc-hardware-accessories-add-ons/b/ref=dp_bc_2?ie=UTF8&node=541966\",\n      \"https://www.amazon.com/Computer-Accessories-Supplies/b/ref=dp_bc_3?ie=UTF8&node=172456\",\n      \"https://www.amazon.com/Cables-Accessories/b/ref=dp_bc_4?ie=UTF8&node=23666438011\",\n      \"https://www.amazon.com/Cables-Interconnects-Computer-Accessories-Supplies/b/ref=dp_bc_5?ie=UTF8&node=172463\",\n      \"https://www.amazon.com/USB-Cables/b/ref=dp_bc_6?ie=UTF8&node=464394\"\n    ],\n    \"safety_information\": null,\n    \"subcategory_link\": null,\n    \"all_inactive_buy_box\": null,\n    \"is_frequently_returned_item_badge\": false,\n    \"frequently_returned_item_message\": null,\n    \"is_customers_usually_keep\": false,\n    \"title_badge\": null,\n    \"review_videos\": null,\n    \"bought_past_month_text\": \"10K+ bought in past month\",\n    \"is_high_price\": false,\n    \"title_highlight\": \"2-Pack A to USBC Fast Charging Cables for iPhone18/17/Duo/16/15/Pro Max for Apple Android Phone Wire Type C Car Carplay Cord\",\n    \"title_clean\": \"USB to USB C Cable, USB A to USB C Cable (3FT+6FT) Car Carplay Charger Cord\",\n    \"brand_url\": \"https://www.amazon.com/LDHTY/b/ref=bl_dp_s_web_37174027011?ie=UTF8&node=37174027011&field-lbr_brands_browse-bin=LDHTY\",\n    \"variant_condition\": null,\n    \"is_aplus_premium\": false,\n    \"buying_option_type\": null,\n    \"selected_format\": null,\n    \"reviews_breakdown\": [\n      {\n        \"1_star\": 6,\n        \"2_star\": 2,\n        \"3_star\": 4,\n        \"4_star\": 10,\n        \"5_star\": 78\n      }\n    ],\n    \"timestamp\": \"2026-12-02T14:21:46.188Z\",\n    \"input\": {\n      \"url\": \"https://www.amazon.com/Cable-Carplay-iPhone-Charger-Cord/dp/B0DDQ9HSRJ\",\n      \"asin\": \"B0DDQ9HSRJ\",\n      \"origin_url\": \"https://www.amazon.com/\",\n      \"zipcode\": \"\"\n    },\n    \"discovery_input\": {\n      \"keyword\": \"usb c cable\",\n      \"zipcode\": \"\"\n    }\n  },\n  {\n    \"title\": \"Teeind USB C Cable 6ft 5Pack, 3A Fast Charging Nylon Braided Type C Cord\",\n    \"seller_name\": \"shuiyue\",\n    \"brand\": \"Teeind\",\n    \"initial_price\": 9.99,\n    \"currency\": \"USD\",\n    \"availability\": \"In Stock\",\n    \"reviews_count\": 30279,\n    \"categories\": [\n      \"Electronics\",\n      \"Computers & Accessories\",\n      \"Computer Accessories & Peripherals\",\n      \"Cables & Accessories\",\n      \"Cables & Interconnects\",\n      \"USB Cables\"\n    ],\n    \"parent_asin\": \"B0H9PMY83L\",\n    \"asin\": \"B08FYNN55Z\",\n    \"buybox_seller\": \"shuiyue\",\n    \"number_of_sellers\": 1,\n    \"root_bs_rank\": 7,\n    \"answered_questions\": 0,\n    \"domain\": \"https://www.amazon.com/\",\n    \"images_count\": 7,\n    \"url\": \"https://www.amazon.com/Teeind-Charging-Braided-Charger-Compatible/dp/B08FYNN55Z?th=1&psc=1&language=en_US&currency=USD\",\n    \"video_count\": 1,\n    \"image_url\": \"https://m.media-amazon.com/images/I/81KUBVqpLSL._SL1500_.jpg\",\n    \"item_weight\": \"20 g\",\n    \"rating\": 4.5,\n    \"seller_id\": \"A1ZPYPZRDL61LZ\",\n    \"image\": \"https://m.media-amazon.com/images/I/81KUBVqpLSL._SL1500_.jpg\",\n    \"model_number\": \"Tpc001\",\n    \"manufacturer\": \"Teeind\",\n    \"department\": \"Electronics\",\n    \"plus_content\": true,\n    \"upc\": \"709175662029\",\n    \"video\": true,\n    \"final_price_high\": null,\n    \"final_price\": 9.99,\n    \"variations\": [\n      {\n        \"name\": \"6 feet\",\n        \"asin\": \"B08FYNN55Z\",\n        \"price\": 9.99,\n        \"currency\": \"USD\",\n        \"unit_price\": \"$2.00\",\n        \"image\": \"https://m.media-amazon.com/images/I/81KUBVqpLSL._SL1500_.jpg\",\n        \"color\": null,\n        \"size\": \"6 feet\"\n      },\n      {\n        \"name\": \"6 feet (Pack of 2)\",\n        \"asin\": \"B0H9NQ3W9Y\",\n        \"price\": 19.98,\n        \"currency\": \"USD\",\n        \"unit_price\": \"$2.00\",\n        \"image\": \"https://m.media-amazon.com/images/I/81qZevvNHVL._SL1500_.jpg\",\n        \"color\": null,\n        \"size\": \"6 feet (Pack of 2)\"\n      }\n    ],\n    \"delivery\": [\n      \"FREE delivery Tuesday, December 8 on orders shipped by Amazon over $35\",\n      \"Or Prime members get FREE delivery Friday, December 4. Join Prime\"\n    ],\n    \"buybox_prices\": {\n      \"final_price\": 9.99,\n      \"unit_price\": \"$2.00 / count\"\n    },\n    \"input_asin\": \"B08FYNN55Z\",\n    \"origin_url\": \"https://www.amazon.com/\",\n    \"bought_past_month\": 10000,\n    \"is_available\": true,\n    \"root_bs_category\": \"USB Cables\",\n    \"bs_category\": null,\n    \"bs_rank\": null,\n    \"badge\": \"Amazon's  Choice\",\n    \"subcategory_rank\": null,\n    \"amazon_choice\": true,\n    \"images\": [\n      \"https://m.media-amazon.com/images/I/81KUBVqpLSL._SL1500_.jpg\",\n      \"https://m.media-amazon.com/images/I/61+ca9fOaWL._SL1300_.jpg\",\n      \"https://m.media-amazon.com/images/I/61Cf+2CVoPL._SL1300_.jpg\",\n      \"https://m.media-amazon.com/images/I/61NnkmueVyL._SL1300_.jpg\",\n      \"https://m.media-amazon.com/images/I/71-I2FqyuiL._SL1300_.jpg\",\n      \"https://m.media-amazon.com/images/I/61bkmMdrAML._SL1300_.jpg\",\n      \"https://m.media-amazon.com/images/I/61wUjP4G14L._SL1300_.jpg\"\n    ],\n    \"prices_breakdown\": null,\n    \"country_of_origin\": null,\n    \"from_the_brand\": null,\n    \"seller_url\": \"https://www.amazon.com/sp?ie=UTF8&seller=A1ZPYPZRDL61LZ&asin=B08FYNN55Z\",\n    \"sustainability_features\": null,\n    \"climate_pledge_friendly\": false,\n    \"videos\": [\n      \"https://www.amazon.com/vdp/b422a94775034d4ab7ffd3d58eeccd66\"\n    ],\n    \"other_sellers_prices\": null,\n    \"downloadable_videos\": [\n      \"https://m.media-amazon.com/images/S/vse-vms-transcoding-artifact-us-east-1-prod/e98d7f88-05b7-428b-ad38-ead39d889422/default.jobtemplate.hls.m3u8\"\n    ],\n    \"editorial_reviews\": null,\n    \"about_the_author\": null,\n    \"zipcode\": \"11001\",\n    \"coupon\": \"Apply 10% coupon     , Up to 15% off\",\n    \"sponsered\": false,\n    \"store_url\": \"https://www.amazon.com/stores/Teeind/page/BA264D16-4460-40BE-9744-DA810C432F66?lp_asin=B08FYNN55Z&ref_=ast_bln&store_ref=bl_ast_dp_brandlogo_sto\",\n    \"ships_from\": \"Amazon\",\n    \"city\": null,\n    \"max_quantity_available\": 100,\n    \"variations_values\": [\n      {\n        \"variant_name\": \"Size\",\n        \"values\": [\n          \"6 feet\",\n          \"6 feet (Pack of 2)\"\n        ]\n      }\n    ],\n    \"language\": null,\n    \"return_policy\": \"FREE refund/replacement until Jan 31, 2027\",\n    \"inactive_buy_box\": {\n      \"delivery\": null\n    },\n    \"buybox_seller_rating\": null,\n    \"premium_brand\": false,\n    \"amazon_prime\": true,\n    \"coupon_description\": \", Up to 15% off if you qualify\",\n    \"all_badges\": [\n      \"Amazon's  Choice\",\n      \"Up to 15% off\"\n    ],\n    \"sponsored\": false,\n    \"variant_attributes\": [\n      {\n        \"name\": \"Size\",\n        \"value\": \"6 feet\"\n      }\n    ],\n    \"variants\": [\n      {\n        \"variant_type\": \"Size\",\n        \"variant_options\": [\n          {\n            \"option_id\": \"B0H9NQ3W9Y\",\n            \"option_name\": \"6 feet (Pack of 2)\",\n            \"option_price\": null,\n            \"in_stock\": null,\n            \"image\": null\n          }\n        ]\n      }\n    ],\n    \"target_countries\": [\n      \"us\"\n    ],\n    \"category_urls\": [\n      \"https://www.amazon.com/electronics-store/b/ref=dp_bc_1?ie=UTF8&node=172282\",\n      \"https://www.amazon.com/computer-pc-hardware-accessories-add-ons/b/ref=dp_bc_2?ie=UTF8&node=541966\",\n      \"https://www.amazon.com/Computer-Accessories-Supplies/b/ref=dp_bc_3?ie=UTF8&node=172456\",\n      \"https://www.amazon.com/Cables-Accessories/b/ref=dp_bc_4?ie=UTF8&node=23666438011\",\n      \"https://www.amazon.com/Cables-Interconnects-Computer-Accessories-Supplies/b/ref=dp_bc_5?ie=UTF8&node=172463\",\n      \"https://www.amazon.com/USB-Cables/b/ref=dp_bc_6?ie=UTF8&node=464394\"\n    ],\n    \"safety_information\": null,\n    \"subcategory_link\": null,\n    \"all_inactive_buy_box\": null,\n    \"is_frequently_returned_item_badge\": false,\n    \"frequently_returned_item_message\": null,\n    \"is_customers_usually_keep\": false,\n    \"title_badge\": null,\n    \"review_videos\": null,\n    \"bought_past_month_text\": \"10K+ bought in past month\",\n    \"is_high_price\": false,\n    \"title_highlight\": \"Tpc001 USB C Charger Cable with Durable Braided Design, Compatible with Samsung Galaxy S10e S10 S9 S8 Plus Note 9 A80 A50 A20\",\n    \"title_clean\": \"Teeind USB C Cable 6ft 5Pack, 3A Fast Charging Nylon Braided Type C Cord\",\n    \"brand_url\": null,\n    \"variant_condition\": null,\n    \"is_aplus_premium\": false,\n    \"buying_option_type\": null,\n    \"selected_format\": null,\n    \"reviews_breakdown\": [\n      {\n        \"1_star\": 4,\n        \"2_star\": 2,\n        \"3_star\": 5,\n        \"4_star\": 11,\n        \"5_star\": 78\n      }\n    ],\n    \"timestamp\": \"2026-12-02T14:21:46.245Z\",\n    \"input\": {\n      \"url\": \"https://www.amazon.com/Charging-Teeind-Tpc001-Charger-Compatible/dp/B08FYNN55Z\",\n      \"asin\": \"B08FYNN55Z\",\n      \"origin_url\": \"https://www.amazon.com/\",\n      \"zipcode\": \"\"\n    },\n    \"discovery_input\": {\n      \"keyword\": \"usb c cable\",\n      \"zipcode\": \"\"\n    }\n  }\n]"
+  },
+  "fields on a job download": {
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "seconds": 0.9,
+    "sent": {
+      "query": {
+        "format": "json",
+        "custom_output_fields": "title|asin|final_price"
+      },
+      "body": null
+    },
+    "body": "{\"validation_errors\":[\"\\\"custom_output_fields\\\" is not allowed\"]}"
+  },
+  "missing required input": {
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "seconds": 1.0,
+    "sent": {
+      "query": {
+        "dataset_id": "gd_l95fol7l1ru6rlo116",
+        "format": "json",
+        "include_errors": "true",
+        "type": "discover_new",
+        "discover_by": "keyword",
+        "limit_per_input": 3
+      },
+      "body": [
+        {
+          "keyword": "coca cola 12 pack"
+        }
+      ]
+    },
+    "body": "{\"error\":\"Invalid input provided\",\"code\":\"validation_error\",\"type\":\"validation\",\"line\":\"{\\\"keyword\\\":\\\"coca cola 12 pack\\\"}\",\"index\":1,\"errors\":[[\"domain\",\"Required field\"]]}"
+  },
+  "unknown input name": {
+    "status": 400,
+    "content_type": "application/json; charset=utf-8",
+    "seconds": 1.0,
+    "sent": {
+      "query": {
+        "dataset_id": "gd_l1vikfnt1wgvvqz95w",
+        "format": "json",
+        "include_errors": "true"
+      },
+      "body": [
+        {
+          "url": "https://www.linkedin.com/company/bright-data",
+          "bogus_field": "x"
+        }
+      ]
+    },
+    "body": "{\"error\":\"Invalid input provided\",\"code\":\"validation_error\",\"type\":\"validation\",\"line\":\"{\\\"url\\\":\\\"https://www.linkedin.com/company/bright-data\\\",\\\"bogus_field\\\":\\\"x\\\"}\",\"index\":1,\"errors\":[[\"bogus_field\",\"This input should not contain a bogus_field field\"]]}"
+  },
+  "unknown field name": {
+    "status": 500,
+    "content_type": "text/html; charset=utf-8",
+    "seconds": 1.0,
+    "sent": {
+      "query": {
+        "dataset_id": "gd_l1vikfnt1wgvvqz95w",
+        "format": "json",
+        "include_errors": "true",
+        "custom_output_fields": "name|no_such_field_zz"
+      },
+      "body": [
+        {
+          "url": "https://www.linkedin.com/company/bright-data"
+        }
+      ]
+    },
+    "body": "Invalid custom output fields: \"no_such_field_zz\" doesn't exist in output schema"
+  },
+  "unknown discover method": {
+    "status": 400,
+    "content_type": "text/html; charset=utf-8",
+    "seconds": 0.9,
+    "sent": {
+      "query": {
+        "dataset_id": "gd_l7q7dkf244hwjntr0",
+        "format": "json",
+        "include_errors": "true",
+        "type": "discover_new",
+        "discover_by": "nonsense",
+        "limit_per_input": 3
+      },
+      "body": [
+        {
+          "keyword": "usb c cable"
+        }
+      ]
+    },
+    "body": "Incorrect discovery collector id Available types: best_sellers_url, category_url, keyword, upc"
+  },
+  "unknown job": {
+    "status": 404,
+    "content_type": "text/html; charset=utf-8",
+    "seconds": 0.9,
+    "sent": {
+      "query": {
+        "format": "json"
+      },
+      "body": null
+    },
+    "body": "Snapshot does not exist"
+  },
+  "dead page": {
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "seconds": 2.4,
+    "sent": {
+      "query": {
+        "dataset_id": "gd_l7q7dkf244hwjntr0",
+        "format": "json",
+        "include_errors": "true"
+      },
+      "body": [
+        {
+          "url": "https://www.amazon.com/dp/B08L5TNJHG"
+        }
+      ]
+    },
+    "body": "[\n  {\n    \"timestamp\": \"2026-12-02T14:22:38.172Z\",\n    \"input\": {\n      \"url\": \"https://www.amazon.com/dp/B08L5TNJHG\",\n      \"asin\": \"\",\n      \"zipcode\": \"\",\n      \"language\": \"\"\n    },\n    \"error\": \"The navigation resulted in a dead page (404 status code)\",\n    \"error_code\": \"dead_page\"\n  }\n]"
+  },
+  "one good and one dead with fields": {
+    "status": 200,
+    "content_type": "application/json; charset=utf-8",
+    "seconds": 4.6,
+    "sent": {
+      "query": {
+        "dataset_id": "gd_l1vikfnt1wgvvqz95w",
+        "format": "json",
+        "include_errors": "true",
+        "custom_output_fields": "name|followers"
+      },
+      "body": [
+        {
+          "url": "https://www.linkedin.com/company/bright-data"
+        },
+        {
+          "url": "https://www.linkedin.com/company/this-company-does-not-exist-zzz9x"
+        }
+      ]
+    },
+    "body": "[\n  {\n    \"name\": \"Bright Data\",\n    \"followers\": 53032\n  },\n  {\n    \"error\": \"HTTP 404 - dead page\",\n    \"error_code\": \"dead_page\"\n  }\n]"
+  }
+}

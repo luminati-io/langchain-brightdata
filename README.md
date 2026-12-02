@@ -190,6 +190,59 @@ When there is something to say, a `note` comes right after `query`, before the r
 
 ---
 
+### BrightDataRunScraper
+
+Run a ready-made scraper and get its records. Search first, then run: copy the `scraper` of the option you want, and give a value for each name in its `params`.
+
+```python
+import json
+
+from langchain_brightdata import BrightDataRunScraper, BrightDataSearchScrapers
+
+found = json.loads(BrightDataSearchScrapers().invoke({"query": "walmart products"}))
+options = found["results"][0]["options"]
+option = next(o for o in options if o["scraper"].endswith("/discover_by_keyword"))
+# {"scraper": "gd_l95fol7l1ru6rlo116/discover_by_keyword", "params": ["keyword", "domain"], "optional": ["all_variations"]}
+
+run_scraper = BrightDataRunScraper()
+answer = run_scraper.invoke({
+    "scraper": option["scraper"],
+    "params": {"keyword": "coca cola 12 pack", "domain": "walmart.com"},
+    "limit": 3,
+    "fields": ["product_name", "final_price", "url"],
+})
+```
+
+The answer is one JSON string:
+
+```json
+{"scraper": {"id": "gd_l95fol7l1ru6rlo116", "method": "discover_by_keyword"}, "status": "done", "note": "Returned 3 records, the limit. Ask for a higher limit to get more.", "count": 3, "records": [{"product_name": "...", "final_price": 0, "url": "..."}]}
+```
+
+`status` is one of three:
+
+- `done`: the records are in `records`.
+- `running`: the job needs more time. The answer holds a `job_id`. Call the tool again with it after about 30 seconds: `run_scraper.invoke({"job_id": "sd_...", "limit": 3, "fields": [...]})`. Picking a job up is free.
+- `failed`: no record came back. `note` or `errors` says why.
+
+A page that could not be read is listed in `errors` as `{"input", "code", "message"}`, for example with the code `dead_page`. It is never among the records.
+
+Bright Data bills the Web Scraper API per record. So the request that starts a run is sent once and never retried, one call takes one input, and empty `params` are refused before anything is sent. A request that Bright Data refuses (a missing input, an unknown scraper, an unknown field) comes back as a sentence that names what to change, and nothing is run.
+
+#### Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `scraper` | str | none | `<dataset_id>/<method>`, as `BrightDataSearchScrapers` returns it. A dataset id alone means `collect_by_url` |
+| `params` | dict | none | The inputs of that option, by name. One input per call |
+| `limit` | int | `default_limit` | The most records to return |
+| `fields` | list of str | all | Keep only these fields of each record |
+| `job_id` | str | none | Pick up a job that was still running. `scraper` and `params` are not needed |
+
+Set these when creating the tool: `default_limit` (10), `max_limit` (1000, a higher `limit` is refused) and `max_output_chars` (50,000, `None` never cuts). An answer over `max_output_chars` loses whole records from the end, and its `note` says how many.
+
+---
+
 ### BrightDataWebScraperAPI
 
 Extract structured data from popular websites.

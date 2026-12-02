@@ -22,6 +22,7 @@ import pytest
 from langchain_core.tools import BaseTool
 
 from langchain_brightdata import (
+    BrightDataRunScraper,
     BrightDataSearchScrapers,
     BrightDataSERP,
     BrightDataWebFetch,
@@ -32,7 +33,13 @@ from langchain_brightdata.brightdata_scraper import DATASET_MAPPING
 SNAPSHOT = Path(__file__).parent / "snapshots" / "tool_contract.json"
 UPDATE_FLAG = "UPDATE_TOOL_CONTRACT"
 
-TOOLS = [BrightDataSERP, BrightDataWebFetch, BrightDataWebScraperAPI, BrightDataSearchScrapers]
+TOOLS = [
+    BrightDataSERP,
+    BrightDataWebFetch,
+    BrightDataWebScraperAPI,
+    BrightDataSearchScrapers,
+    BrightDataRunScraper,
+]
 
 
 def _tool_contract(tool: BaseTool) -> Dict[str, Any]:

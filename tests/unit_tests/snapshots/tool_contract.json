@@ -55,6 +55,18 @@
       "required": [
         "query"
       ]
+    },
+    "BrightDataRunScraper": {
+      "name": "brightdata_run_scraper",
+      "description": "Run one of Bright Data's ready-made scrapers and get its records as JSON. Use brightdata_search_scrapers first: copy the \"scraper\" of the option you want, and give a value for each name in its \"params\". One input per call. Records are paid for, so ask for no more than you need. A slow job comes back with status \"running\" and a job_id: call again with that job_id after about 30 seconds to get the records.",
+      "args": {
+        "scraper": "Which scraper to run, copied from brightdata_search_scrapers: \"<dataset_id>/<method>\", for example \"gd_l95fol7l1ru6rlo116/discover_by_keyword\".",
+        "params": "The values that option needs, by name, for example {\"keyword\": \"coca cola 12 pack\", \"domain\": \"walmart.com\"}. One input per call.",
+        "limit": "The most records to return. Each record is paid for.",
+        "fields": "Keep only these fields of each record.",
+        "job_id": "Pick up a job that was still running. Give it alone, without scraper and params."
+      },
+      "required": []
     }
   },
   "dataset_types": [
