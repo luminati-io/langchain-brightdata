@@ -358,6 +358,23 @@ def test_a_job_with_no_records_to_give_is_failed_with_bright_datas_reason(rsps, 
     assert reply["count"] == 0 and reply["records"] == []
 
 
+def test_a_400_while_waiting_for_a_job_whose_progress_ended_is_failed(rsps, clock):
+    # The recorded progress reply with its status turned to "failed", and the one recorded
+    # 400 of the download endpoint, whose text says nothing about the job. The progress
+    # decides: the job ended, so it is not reported as running after the wait.
+    recorded = OLDER_JOBS["progress running"]
+    progress = dict(json.loads(recorded["body"]), status="failed")
+    serve(rsps, SAID["discover still running"])
+    serve(rsps, dict(recorded, body=json.dumps(progress)), responses.GET, PROGRESS)
+    serve(rsps, SAID["fields on a job download"], responses.GET, SNAPSHOT)
+
+    reply = run(scraper=KEYWORD, params=CABLE)
+
+    assert reply["status"] == "failed" and reply["job_id"] == JOB
+    assert reply["note"].endswith('Its progress says "failed".')
+    assert clock.slept == [5]
+
+
 def test_a_400_at_pickup_that_is_not_about_the_job_is_not_the_job_failing(rsps):
     # The one 400 recorded from this endpoint. It refuses the request, not the job.
     serve(rsps, SAID["fields on a job download"], responses.GET, SNAPSHOT)

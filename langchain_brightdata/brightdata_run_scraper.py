@@ -637,7 +637,7 @@ class BrightDataRunScraper(BaseTool):
                 if seen in _NOT_READY:
                     state = seen
                     continue
-                reply, state = self._ask(about, job_id, limit, keep, timeout, headers)
+                reply, state = self._ask(about, job_id, limit, keep, timeout, headers, seen)
             except (ValueError, requests.exceptions.RequestException):
                 # One look that failed says nothing about the job. The next one may work.
                 continue
@@ -672,9 +672,13 @@ class BrightDataRunScraper(BaseTool):
         keep: List[str],
         timeout: float,
         headers: Dict[str, str],
+        progress: str = "",
     ) -> Tuple[Optional[str], str]:
         """Ask once for the records of a job: (the reply, "") when the job has ended, or
-        (None, what Bright Data says it is doing) while it runs."""
+        (None, what Bright Data says it is doing) while it runs.
+
+        `progress` is what the job's progress said just before, when the tool looked.
+        """
         try:
             response = requests.get(
                 SNAPSHOT_URL.format(job_id=job_id),
@@ -729,13 +733,15 @@ class BrightDataRunScraper(BaseTool):
                     "Check the id, or run the scraper again."
                 ],
             ), ""
-        if status == 400 and any(word in (response.text or "").lower() for word in _NO_RECORDS):
-            # A job that has expired or holds nothing.
+        about_the_job = any(word in (response.text or "").lower() for word in _NO_RECORDS)
+        if status == 400 and (about_the_job or progress in _ENDED):
+            # A job that has expired, holds nothing, or that its progress says has ended.
+            ended = f' Its progress says "{progress}".' if progress in _ENDED else ""
             return self._reply(
                 about,
                 "failed",
                 job_id,
-                [f"Bright Data has no records for this job (Bright Data replied: {said})."],
+                [f"Bright Data has no records for this job (Bright Data replied: {said}).{ended}"],
             ), ""
         if status in _ASK_AGAIN_STATUSES:
             raise ValueError(
