@@ -433,7 +433,7 @@ def test_entries_that_are_not_objects_are_skipped():
 # The tool.
 
 
-def test_returns_compact_json_with_the_inputs_of_each_method(rsps):
+def test_returns_compact_json_with_one_option_per_method(rsps):
     serve(rsps, details={AMAZON["dataset_id"]: AMAZON_DETAILS})
 
     text = BrightDataSearchScrapers().invoke({"query": "amazon products"})
@@ -444,17 +444,38 @@ def test_returns_compact_json_with_the_inputs_of_each_method(rsps):
     assert list(reply) == ["query", "results", "unmatched_words"]
     assert reply["query"] == "amazon products"
     assert reply["unmatched_words"] == []
+    amazon = "gd_l7q7dkf244hwjntr0"
+    # "scraper" and "params" are what BrightDataRunScraper takes. No id and no method apart.
     assert reply["results"][0] == {
-        "id": "gd_l7q7dkf244hwjntr0",
         "name": "Amazon products",
         "site": "amazon.com",
-        "methods": [
-            {"method": "collect_by_url", "required": ["url"], "optional": 5},
-            {"method": "discover_by_best_sellers_url", "required": ["category_url"], "optional": 3},
-            {"method": "discover_by_category_url", "required": ["url"], "optional": 3},
-            {"method": "discover_by_keyword", "required": ["keyword"], "optional": 2},
+        "options": [
+            {
+                "scraper": f"{amazon}/collect_by_url",
+                "params": ["url"],
+                "optional": ["asin", "origin_url", "zipcode", "language", "all_variations"],
+            },
+            {
+                "scraper": f"{amazon}/discover_by_best_sellers_url",
+                "params": ["category_url"],
+                "optional": ["collect_child_categories", "zipcode", "all_variations"],
+            },
+            {
+                "scraper": f"{amazon}/discover_by_category_url",
+                "params": ["url"],
+                "optional": ["sort_by", "zipcode", "all_variation"],
+            },
+            {
+                "scraper": f"{amazon}/discover_by_keyword",
+                "params": ["keyword"],
+                "optional": ["zipcode", "all_variations"],
+            },
             # No required input is an empty list. null means "not known".
-            {"method": "discover_by_upc", "required": [], "optional": 3},
+            {
+                "scraper": f"{amazon}/discover_by_upc",
+                "params": [],
+                "optional": ["upc", "zipcode", "all_variations"],
+            },
         ],
     }
 
@@ -464,7 +485,10 @@ def test_details_are_fetched_only_for_the_returned_hits(rsps):
 
     reply = find(BrightDataSearchScrapers(), "amazon", limit=2)
 
-    assert [hit["id"] for hit in reply["results"]] == [AMAZON["dataset_id"], REVIEWS["dataset_id"]]
+    assert [hit["options"][0]["scraper"] for hit in reply["results"]] == [
+        f"{AMAZON['dataset_id']}/collect_by_url",
+        f"{REVIEWS['dataset_id']}/collect_by_url",
+    ]
     assert urls(rsps) == [
         CATALOGUE_URL,
         details_url(AMAZON["dataset_id"]),
@@ -517,15 +541,20 @@ def test_a_failed_details_fetch_still_returns_the_hit(rsps, failure):
     reply = find(BrightDataSearchScrapers(), "products")
 
     amazon, walmart = reply["results"]
-    assert amazon["methods"][0] == {"method": "collect_by_url", "required": ["url"], "optional": 5}
+    assert amazon["options"][0] == {
+        "scraper": "gd_l7q7dkf244hwjntr0/collect_by_url",
+        "params": ["url"],
+        "optional": ["asin", "origin_url", "zipcode", "language", "all_variations"],
+    }
     assert walmart == {
-        "id": "gd_l95fol7l1ru6rlo116",
         "name": "Walmart products",
         "site": "walmart.com",
-        "methods": [{"method": "collect_by_url", "required": None, "optional": None}],
+        "options": [
+            {"scraper": "gd_l95fol7l1ru6rlo116/collect_by_url", "params": None, "optional": None}
+        ],
     }
     assert "gd_l95fol7l1ru6rlo116" in reply["note"]
-    assert '"required" is null' in reply["note"]
+    assert '"params" is null' in reply["note"]
     assert AMAZON["dataset_id"] not in reply["note"]
 
 
@@ -535,11 +564,15 @@ def test_a_method_the_details_file_lacks_is_marked_unknown(rsps):
 
     reply = find(BrightDataSearchScrapers(), "gd_l7q7dkf244hwjntr0")
 
-    methods = reply["results"][0]["methods"]
-    assert methods[0] == {"method": "collect_by_url", "required": ["url"], "optional": 0}
-    assert methods[1] == {
-        "method": "discover_by_best_sellers_url",
-        "required": None,
+    options = reply["results"][0]["options"]
+    assert options[0] == {
+        "scraper": "gd_l7q7dkf244hwjntr0/collect_by_url",
+        "params": ["url"],
+        "optional": [],
+    }
+    assert options[1] == {
+        "scraper": "gd_l7q7dkf244hwjntr0/discover_by_best_sellers_url",
+        "params": None,
         "optional": None,
     }
     assert "gd_l7q7dkf244hwjntr0" in reply["note"]
@@ -551,8 +584,8 @@ def test_an_id_that_is_not_plain_is_never_put_in_an_address(rsps):
 
     reply = find(BrightDataSearchScrapers(), "odd")
 
-    assert reply["results"][0]["methods"] == [
-        {"method": "collect_by_url", "required": None, "optional": None}
+    assert reply["results"][0]["options"] == [
+        {"scraper": "gd_x/../../secret/collect_by_url", "params": None, "optional": None}
     ]
     assert urls(rsps) == [CATALOGUE_URL]
 
@@ -784,9 +817,9 @@ def test_details_that_failed_are_asked_for_again(rsps):
     rsps.add(responses.GET, details_url(WALMART["dataset_id"]), json=url_only(WALMART))
     tool = BrightDataSearchScrapers()
 
-    assert find(tool, "walmart")["results"][0]["methods"][0]["required"] is None
+    assert find(tool, "walmart")["results"][0]["options"][0]["params"] is None
     again = find(tool, "walmart")
-    assert again["results"][0]["methods"][0]["required"] == ["url"]
+    assert again["results"][0]["options"][0]["params"] == ["url"]
     assert "note" not in again
 
 
@@ -811,17 +844,22 @@ def test_details_stop_after_20_seconds_and_the_rest_come_back_without_inputs(rsp
     reply = find(tool, "amazon")
 
     products, reviews, sellers = reply["results"]
-    assert products["methods"][0]["required"] == ["url"]
-    assert reviews["methods"][0]["required"] == ["url"]
+    assert products["options"][0]["params"] == ["url"]
+    assert reviews["options"][0]["params"] == ["url"]
     assert sellers == {
-        "id": SELLERS["dataset_id"],
         "name": "amazon sellers info",
         "site": "amazon.com",
-        "methods": [{"method": "collect_by_url", "required": None, "optional": None}],
+        "options": [
+            {
+                "scraper": f"{SELLERS['dataset_id']}/collect_by_url",
+                "params": None,
+                "optional": None,
+            }
+        ],
     }
     assert reply["note"] == (
         f"Time ran out before the inputs were loaded for {SELLERS['dataset_id']}, so "
-        '"required" is null there. Search again to get them.'
+        '"params" is null there. Search again to get them.'
     )
     # The third details file was never asked for.
     assert len(rsps.calls) == 3
@@ -859,7 +897,7 @@ def test_details_from_memory_need_no_time(rsps, monkeypatch):
     # is still answered, from memory.
     reply = find(tool, "amazon")
 
-    assert [hit["methods"][0]["required"] for hit in reply["results"]] == [["url"]] * 3
+    assert [hit["options"][0]["params"] for hit in reply["results"]] == [["url"]] * 3
     assert "note" not in reply
 
 

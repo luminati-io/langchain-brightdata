@@ -47,7 +47,7 @@
     },
     "BrightDataSearchScrapers": {
       "name": "brightdata_search_scrapers",
-      "description": "Find Bright Data's ready-made scrapers for a website, with the inputs each one needs. Use it before collecting structured data from a known site, to learn which scraper fits and what to pass to it. It only finds scrapers; it does not run them. Query with 1 to 3 simple keywords: a site name and a data type, for example \"amazon reviews\" or \"linkedin profiles\". Leave out words like \"best\", \"scraper\" and \"data\".",
+      "description": "Find Bright Data's ready-made scrapers for a website, with the inputs each one needs. Use it before collecting structured data from a known site, to learn which scraper fits and what to pass to it. It only finds scrapers; it does not run them: each option gives the \"scraper\" and the \"params\" names to pass to brightdata_run_scraper. Query with 1 to 3 simple keywords: a site name and a data type, for example \"amazon reviews\" or \"linkedin profiles\". Leave out words like \"best\", \"scraper\" and \"data\".",
       "args": {
         "query": "1 to 3 simple keywords: a site name and a data type, for example \"amazon reviews\". A dataset id such as \"gd_l7q7dkf244hwjntr0\" also works.",
         "limit": "How many scrapers to return, 1 to 10."

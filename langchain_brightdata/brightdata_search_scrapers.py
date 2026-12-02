@@ -88,13 +88,14 @@ def _load_methods(session: requests.Session, dataset_id: str, timeout: float) ->
 
 
 def _inputs(method: Any) -> Optional[Dict[str, Any]]:
-    """The required input names and the number of optional ones. None when not known."""
+    """The names of the required inputs and of the optional ones. None when not known."""
     schema = method.get("input_schema") if isinstance(method, dict) else None
     if not isinstance(schema, list):
         return None
     fields = [field for field in schema if isinstance(field, dict) and field.get("name")]
     required = [str(field["name"]) for field in fields if field.get("required") is True]
-    return {"required": required, "optional": len(fields) - len(required)}
+    optional = [str(field["name"]) for field in fields if field.get("required") is not True]
+    return {"params": required, "optional": optional}
 
 
 def _tidy(text: Any) -> Any:
@@ -103,25 +104,27 @@ def _tidy(text: Any) -> Any:
 
 
 def _hit(scraper: Dict[str, Any], described: Dict[str, Any]) -> Dict[str, Any]:
-    """One result: the scraper and, per collection method, the inputs it needs."""
+    """One result: the scraper and its options, one per collection method.
+
+    "scraper" and the names in "params" are what BrightDataRunScraper takes.
+    """
     listed = scraper.get("collection_methods")
     names = [name for name in listed if isinstance(name, str)] if isinstance(listed, list) else []
     # The catalogue's order first, then any method only the details file names.
     names += [name for name in described if name not in names]
-    methods = []
+    options = []
     for name in names:
-        inputs = _inputs(described.get(name)) or {"required": None, "optional": None}
-        methods.append({"method": name, **inputs})
+        inputs = _inputs(described.get(name)) or {"params": None, "optional": None}
+        options.append({"scraper": f"{scraper['dataset_id']}/{name}", **inputs})
     return {
-        "id": scraper["dataset_id"],
         "name": _tidy(scraper["name"]),
         "site": _tidy(scraper.get("domain")),
-        "methods": methods,
+        "options": options,
     }
 
 
 def _inputs_missing(hit: Dict[str, Any]) -> bool:
-    return not hit["methods"] or any(method["required"] is None for method in hit["methods"])
+    return not hit["options"] or any(option["params"] is None for option in hit["options"])
 
 
 def _echo(query: str) -> str:
@@ -146,7 +149,8 @@ class BrightDataSearchScrapers(BaseTool):
     """Find Bright Data's ready-made scrapers and the inputs each one needs.
 
     Searches the public scraper catalogue on docs.brightdata.com. It needs no API key and
-    sends none. It only finds scrapers; it does not run them.
+    sends none. It only finds scrapers; it does not run them. Each option of a result
+    holds the ``scraper`` and the ``params`` names that BrightDataRunScraper takes.
 
     Example:
         .. code-block:: python
@@ -164,7 +168,8 @@ class BrightDataSearchScrapers(BaseTool):
     description: str = (
         "Find Bright Data's ready-made scrapers for a website, with the inputs each one needs. "
         "Use it before collecting structured data from a known site, to learn which scraper "
-        "fits and what to pass to it. It only finds scrapers; it does not run them. "
+        "fits and what to pass to it. It only finds scrapers; it does not run them: each "
+        'option gives the "scraper" and the "params" names to pass to brightdata_run_scraper. '
         "Query with 1 to 3 simple keywords: a site name and a data type, for example "
         '"amazon reviews" or "linkedin profiles". '
         'Leave out words like "best", "scraper" and "data".'
@@ -227,6 +232,8 @@ class BrightDataSearchScrapers(BaseTool):
     ) -> str:
         """Find the scrapers that fit `query`."""
         hits = []
+        # Dataset id of each hit, in the same order. The notes name scrapers by it.
+        ids = []
         out_of_time = []
         try:
             # One session, so the requests of a search share a connection.
@@ -238,6 +245,7 @@ class BrightDataSearchScrapers(BaseTool):
                     if described is None:
                         out_of_time.append(scraper["dataset_id"])
                     hits.append(_hit(scraper, described or {}))
+                    ids.append(scraper["dataset_id"])
         except Exception as e:
             raise ToolException(str(e)) from e
 
@@ -249,16 +257,20 @@ class BrightDataSearchScrapers(BaseTool):
         elif unmatched:
             words = ", ".join(f'"{word}"' for word in unmatched)
             notes.append(f"No scraper mentions {words}. The results fit the other words only.")
-        failed = [hit["id"] for hit in hits if _inputs_missing(hit) and hit["id"] not in out_of_time]
+        failed = [
+            dataset_id
+            for dataset_id, hit in zip(ids, hits)
+            if _inputs_missing(hit) and dataset_id not in out_of_time
+        ]
         if failed:
             notes.append(
-                f"The inputs could not be loaded for {', '.join(failed)}, so \"required\" is "
+                f"The inputs could not be loaded for {', '.join(failed)}, so \"params\" is "
                 "null there. Search again later to get them."
             )
         if out_of_time:
             notes.append(
                 f"Time ran out before the inputs were loaded for {', '.join(out_of_time)}, so "
-                '"required" is null there. Search again to get them.'
+                '"params" is null there. Search again to get them.'
             )
 
         # The note comes before the results, so it is read first.
