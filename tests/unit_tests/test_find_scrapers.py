@@ -1,7 +1,8 @@
 """BrightDataFindScrapers searches the public scraper catalogue. It needs no API key.
 
-The catalogues here are small and hand-written. AMAZON_DETAILS copies the input names
-Bright Data listed for gd_l7q7dkf244hwjntr0 on 2026-12-02, without the output fields.
+The catalogues here are small and hand-written, and some dataset ids are made up.
+AMAZON_DETAILS copies the input names Bright Data listed for gd_l7q7dkf244hwjntr0 on
+2026-12-02, without the output fields.
 """
 
 import asyncio
@@ -128,74 +129,204 @@ def urls(rsps):
     return [call.request.url for call in rsps.calls]
 
 
-# The ranking baseline: search_catalogue, with no network at all.
+# The ranking: search_catalogue, with no network at all.
+
+LINKEDIN = scraper("gd_l1viktl72bvl7bjuj0", "LinkedIn people profiles", "linkedin.com")
+INSTAGRAM = scraper("gd_l1vikfch901nx3by4", "Instagram - Profiles", "instagram.com")
+EBAY = scraper("gd_ltr9mjt81n0zzdk1fb", "eBay products", "ebay.com")
+ETSY = scraper("gd_ltppk0jdv1jqz25mz", "Etsy products", "etsy.com")
+TARGET = scraper("gd_ltppk5mx2lp0v1k0vo", "Target products", "target.com")
+ARGOS = scraper("gd_mpl0aj5d2n0zrf8dc", "Argos products", "argos.co.uk")
+CARS = scraper("gd_m3k7x1cars0listings", "Cars listings", "cars.com")
+SHOPS = CATALOGUE + [LINKEDIN, INSTAGRAM, EBAY, ETSY, TARGET, ARGOS, CARS]
 
 
-def test_more_matching_words_rank_first_and_ties_go_by_name():
-    found = search_catalogue(CATALOGUE, "amazon reviews")
+def names(query, catalogue=SHOPS, **more):
+    return [entry["name"] for entry in search_catalogue(catalogue, query, **more)["results"]]
 
-    # Two words match "Amazon Reviews". One word matches the rest, listed by name.
+
+def unmatched(query, catalogue=SHOPS):
+    return search_catalogue(catalogue, query)["unmatched_words"]
+
+
+def test_the_scraper_that_holds_every_word_comes_first():
+    found = search_catalogue(SHOPS, "amazon reviews")
+
     assert [entry["name"] for entry in found["results"]] == [
         "Amazon Reviews",
         "Amazon products",
         "amazon sellers info",
         "Google Maps reviews",
     ]
+    assert found["results"][0] is REVIEWS
     assert found["unmatched_words"] == []
 
 
 def test_a_scraper_that_matches_no_word_is_dropped():
-    found = search_catalogue(CATALOGUE, "walmart")
-
-    assert found["results"] == [WALMART]
+    assert search_catalogue(SHOPS, "walmart")["results"] == [WALMART]
 
 
-def test_the_search_ignores_case_and_matches_inside_words():
-    assert search_catalogue(CATALOGUE, "WALMART")["results"] == [WALMART]
-    assert search_catalogue(CATALOGUE, "review")["results"] == [REVIEWS, GOOGLE_REVIEWS]
+def test_only_whole_words_match():
+    # "mazon" and "ama" are inside "amazon", and "ebya" is not "ebay".
+    for part in ("mazon", "ama", "ebya"):
+        assert search_catalogue(SHOPS, part) == {"results": [], "unmatched_words": [part]}
 
 
-def test_a_word_can_match_the_domain():
-    assert search_catalogue(CATALOGUE, "google.com")["results"] == [GOOGLE_REVIEWS]
+def test_case_and_punctuation_do_not_matter():
+    expected = names("amazon reviews")
+
+    assert names("AMAZON Reviews") == expected
+    assert names("Amazon, reviews!") == expected
+    assert names("amazon's reviews") == expected
+
+
+def test_filler_words_are_dropped_and_not_listed_as_unmatched():
+    found = search_catalogue(SHOPS, "get me all the data from walmart with a scraper")
+
+    assert found == {"results": [WALMART], "unmatched_words": []}
+
+
+def test_a_query_of_filler_only_is_searched_as_written():
+    assert search_catalogue(SHOPS, "the data") == {
+        "results": [],
+        "unmatched_words": ["the", "data"],
+    }
+
+
+def test_singular_and_plural_are_the_same_word():
+    assert names("review") == names("reviews") == ["Amazon Reviews", "Google Maps reviews"]
+    assert names("map") == names("maps") == ["Google Maps reviews"]
+    assert names("profile") == ["Instagram - Profiles", "LinkedIn people profiles"]
+    assert names("car") == ["Cars listings"]
+
+
+def test_a_domain_is_matched_by_its_main_label():
+    assert names("argos.co.uk") == ["Argos products"]
+    assert names("www.argos.co.uk") == ["Argos products"]
+    assert names("google.com") == ["Google Maps reviews"]
+    assert unmatched("argos.co.uk") == []
+    assert unmatched("myspace.com") == ["myspace.com"]
+
+
+def test_a_rare_word_outranks_a_common_one():
+    # Six scrapers say "products". One says "ebay", so that word decides, in either order.
+    assert names("products")[0] == "Amazon products"
+    assert names("ebay products")[0] == "eBay products"
+    assert names("products ebay") == names("ebay products")
+    assert len(names("ebay products")) == 5
+
+
+@pytest.mark.parametrize(
+    "typo, name",
+    [
+        ("linkedn", "LinkedIn people profiles"),
+        ("linkdin", "LinkedIn people profiles"),
+        ("instgram", "Instagram - Profiles"),
+        ("wallmart", "Walmart products"),
+        ("walmrt", "Walmart products"),
+        ("targat", "Target products"),
+    ],
+)
+def test_a_misspelled_site_name_of_5_letters_or_more_is_repaired(typo, name):
+    found = search_catalogue(SHOPS, typo)
+
+    assert [entry["name"] for entry in found["results"]] == [name]
+    assert found["unmatched_words"] == []
+
+
+def test_a_repaired_word_ranks_with_the_other_words():
+    found = search_catalogue(SHOPS, "linkedn profiles")
+
+    assert [entry["name"] for entry in found["results"]] == [
+        "LinkedIn people profiles",
+        "Instagram - Profiles",
+    ]
+    assert found["unmatched_words"] == []
+
+
+@pytest.mark.parametrize("word", ["ebya", "amzn", "esty", "myspace", "best", "companies"])
+def test_a_short_or_unrelated_unknown_word_stays_unmatched(word):
+    # Four letters are too few to repair, and the longer words are near no site name.
+    assert search_catalogue(SHOPS, word) == {"results": [], "unmatched_words": [word]}
+
+
+def test_unmatched_words_do_not_hide_the_results_for_the_other_words():
+    found = search_catalogue(SHOPS, "myspace profiles")
+
+    assert [entry["name"] for entry in found["results"]] == [
+        "Instagram - Profiles",
+        "LinkedIn people profiles",
+    ]
+    assert found["unmatched_words"] == ["myspace"]
+
+
+def test_unmatched_words_are_listed_once_in_query_order():
+    assert unmatched("myspace amazon bebo myspace gd_nope") == ["myspace", "bebo", "gd_nope"]
 
 
 def test_a_dataset_id_is_matched_against_ids_only():
     odd = scraper("gd_other", "gd_l95 notes", "example.com")
 
-    found = search_catalogue(CATALOGUE + [odd], "gd_l95fol7l1ru6rlo116")
-    by_name = search_catalogue(CATALOGUE + [odd], "gd_l95")
+    found = search_catalogue(SHOPS + [odd], "gd_l95fol7l1ru6rlo116")
 
-    assert found["results"] == [WALMART]
-    assert found["unmatched_words"] == []
-    assert by_name["results"] == [WALMART]
+    assert found == {"results": [WALMART], "unmatched_words": []}
+    # A part of an id finds it too, and the name that holds the same text does not count.
+    assert search_catalogue(SHOPS + [odd], "gd_l95")["results"] == [WALMART]
+    assert search_catalogue(SHOPS, "GD_L95FOL7L1RU6RLO116")["results"] == [WALMART]
+
+
+def test_an_id_and_a_word_can_be_searched_together():
+    found = search_catalogue(SHOPS, "gd_nope walmart")
+
+    assert found == {"results": [WALMART], "unmatched_words": ["gd_nope"]}
 
 
 def test_the_result_holds_at_most_limit_entries():
-    assert len(search_catalogue(CATALOGUE, "amazon reviews", limit=2)["results"]) == 2
-    assert len(search_catalogue(CATALOGUE, "amazon reviews")["results"]) == 4
+    assert len(names("products")) == 5
+    assert len(names("products", limit=3)) == 3
+    assert len(names("products", limit=10)) == 6
+    assert names("products", limit=0) == []
 
 
-def test_the_default_limit_is_five():
-    many = [scraper(f"gd_{n}", f"Shop {n}", "shop.com") for n in range(8)]
+def test_ties_go_by_name_whatever_the_catalogue_order():
+    # Same words but the first, so the same score. Upper and lower case sort together.
+    fruit = [
+        scraper("gd_1", "cherry items", "cherry.com"),
+        scraper("gd_2", "Banana items", "banana.com"),
+        scraper("gd_3", "apple items", "apple.com"),
+        scraper("gd_4", "Damson items", "damson.com"),
+    ]
+    expected = ["apple items", "Banana items", "cherry items", "Damson items"]
 
-    assert len(search_catalogue(many, "shop")["results"]) == 5
+    assert names("items", catalogue=fruit) == expected
+    assert names("items", catalogue=list(reversed(fruit))) == expected
 
 
-def test_words_found_in_no_scraper_are_listed_once():
-    found = search_catalogue(CATALOGUE, "myspace amazon myspace gd_nope")
+def test_the_same_search_gives_the_same_answer_every_time():
+    first = search_catalogue(SHOPS, "amazon reviews linkedn myspace")
 
-    assert found["results"][0]["domain"] == "amazon.com"
-    assert found["unmatched_words"] == ["myspace", "gd_nope"]
+    assert search_catalogue(SHOPS, "amazon reviews linkedn myspace") == first
 
 
-def test_no_match_gives_empty_results():
-    found = search_catalogue(CATALOGUE, "myspace")
+def test_equal_names_keep_the_catalogue_order():
+    twins = [scraper("gd_b", "Shop items", "shop.com"), scraper("gd_a", "Shop items", "shop.com")]
 
-    assert found == {"results": [], "unmatched_words": ["myspace"]}
+    assert [entry["dataset_id"] for entry in search_catalogue(twins, "shop")["results"]] == [
+        "gd_b",
+        "gd_a",
+    ]
 
 
 def test_an_empty_query_matches_nothing():
-    assert search_catalogue(CATALOGUE, "  ") == {"results": [], "unmatched_words": []}
+    assert search_catalogue(SHOPS, "  ") == {"results": [], "unmatched_words": []}
+
+
+def test_an_empty_catalogue_matches_nothing():
+    assert search_catalogue([], "amazon") == {"results": [], "unmatched_words": ["amazon"]}
+
+
+def test_entries_that_are_not_objects_are_skipped():
+    assert search_catalogue(["junk", None, WALMART], "walmart")["results"] == [WALMART]
 
 
 # The tool.
@@ -229,13 +360,13 @@ def test_returns_compact_json_with_the_inputs_of_each_method(rsps):
 def test_details_are_fetched_only_for_the_returned_hits(rsps):
     serve(rsps)
 
-    reply = find(BrightDataFindScrapers(), "amazon reviews", limit=2)
+    reply = find(BrightDataFindScrapers(), "amazon", limit=2)
 
-    assert [hit["id"] for hit in reply["results"]] == [REVIEWS["dataset_id"], AMAZON["dataset_id"]]
+    assert [hit["id"] for hit in reply["results"]] == [AMAZON["dataset_id"], REVIEWS["dataset_id"]]
     assert urls(rsps) == [
         CATALOGUE_URL,
-        details_url(REVIEWS["dataset_id"]),
         details_url(AMAZON["dataset_id"]),
+        details_url(REVIEWS["dataset_id"]),
     ]
 
 
@@ -330,7 +461,8 @@ def test_no_match_returns_no_results_and_says_what_to_try(rsps):
     reply = find(BrightDataFindScrapers(), "best myspace scraper")
 
     assert reply["results"] == []
-    assert reply["unmatched_words"] == ["best", "myspace", "scraper"]
+    # "scraper" is a filler word: it is dropped, so it is not reported.
+    assert reply["unmatched_words"] == ["best", "myspace"]
     assert "1 to 3 simple keywords" in reply["note"]
     assert "site name" in reply["note"]
     assert urls(rsps) == [CATALOGUE_URL]
