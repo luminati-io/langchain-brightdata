@@ -15,6 +15,8 @@ python scripts/release_guard.py --pr
 
 All of them must pass before a PR is ready; CI runs the same commands. ruff is pinned in two places, the dev extra in `pyproject.toml` and `.github/workflows/ci.yml`: keep them in sync. The packaging pin is shared the same way by `ci.yml` and `publish.yml`.
 
+Before a PR is ready, also run a security review of the whole diff against `main`. In Claude Code that is `/security-review`; other agents run their own equivalent. Fix each finding, or say in the PR description why it is not a problem. On GitHub, `security.yml` runs the scanners on every PR, with no API key.
+
 ## Hard rules
 
 - Never rename the repository or `.github/workflows/publish.yml`. PyPI trusts uploads only from that file in this repository.
@@ -26,7 +28,7 @@ All of them must pass before a PR is ready; CI runs the same commands. ruff is p
 - `tests/fixtures/` holds scrubbed recordings of real API replies. Never commit a real API key, zone name or customer data. Only a maintainer re-records them.
 - `tests/unit_tests/snapshots/tool_contract.json` records what an LLM sees from each tool. Change it only on purpose (`UPDATE_TOOL_CONTRACT=1`, see `tests/unit_tests/test_tool_contract.py`) and get the diff reviewed.
 - Never push `v*` tags and never approve the `pypi` environment. Releases belong to the maintainer.
-- Never edit `publish.yml`, `ci.yml`, `scripts/release_guard.py`, `RELEASING.md` or `AGENTS.md` without the maintainer's review.
+- Never edit `publish.yml`, `ci.yml`, `security.yml`, `scripts/release_guard.py`, `RELEASING.md` or `AGENTS.md` without the maintainer's review.
 - Pin every new GitHub Action by full commit SHA with a version comment, like the existing steps: `uses: owner/action@<full sha> # vX.Y.Z`.
 
 ## Where things are
@@ -38,4 +40,5 @@ All of them must pass before a PR is ready; CI runs the same commands. ruff is p
 - `scripts/release_guard.py`: release checks, `--pr` on every PR and `--tag` in `publish.yml`.
 - `.github/workflows/ci.yml`: lint, tests, guard, and `ci-ok`, the required check.
 - `.github/workflows/publish.yml`: the only workflow that uploads to PyPI.
+- `.github/workflows/security.yml`: scans for secrets (gitleaks), vulnerable dependencies (pip-audit), risky code (bandit), workflow mistakes (zizmor) and CodeQL findings; `security-ok` is its one result.
 - `.github/dependabot.yml`: weekly updates for the pinned actions.
