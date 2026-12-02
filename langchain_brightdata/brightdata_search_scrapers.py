@@ -129,8 +129,8 @@ def _echo(query: str) -> str:
     return query if len(query) <= QUERY_ECHO_LIMIT else query[:QUERY_ECHO_LIMIT] + "..."
 
 
-class BrightDataFindScrapersInput(BaseModel):
-    """Input for BrightDataFindScrapers."""
+class BrightDataSearchScrapersInput(BaseModel):
+    """Input for BrightDataSearchScrapers."""
 
     query: str = Field(
         description=(
@@ -142,7 +142,7 @@ class BrightDataFindScrapersInput(BaseModel):
     limit: int = Field(default=5, ge=1, le=10, description="How many scrapers to return, 1 to 10.")
 
 
-class BrightDataFindScrapers(BaseTool):
+class BrightDataSearchScrapers(BaseTool):
     """Find Bright Data's ready-made scrapers and the inputs each one needs.
 
     Searches the public scraper catalogue on docs.brightdata.com. It needs no API key and
@@ -151,16 +151,16 @@ class BrightDataFindScrapers(BaseTool):
     Example:
         .. code-block:: python
 
-            from langchain_brightdata import BrightDataFindScrapers
+            from langchain_brightdata import BrightDataSearchScrapers
 
-            tool = BrightDataFindScrapers()
+            tool = BrightDataSearchScrapers()
             tool.invoke({"query": "amazon reviews"})
 
     The catalogue is downloaded on the first search and kept in memory for 24 hours,
     and so are the inputs of each scraper that a search returned.
     """
 
-    name: str = "brightdata_find_scrapers"
+    name: str = "brightdata_search_scrapers"
     description: str = (
         "Find Bright Data's ready-made scrapers for a website, with the inputs each one needs. "
         "Use it before collecting structured data from a known site, to learn which scraper "
@@ -170,7 +170,7 @@ class BrightDataFindScrapers(BaseTool):
         'Leave out words like "best", "scraper" and "data".'
     )
 
-    args_schema: Type[BaseModel] = BrightDataFindScrapersInput
+    args_schema: Type[BaseModel] = BrightDataSearchScrapersInput
     handle_tool_error: bool = True
 
     _catalogue: Optional[List[Dict[str, Any]]] = PrivateAttr(default=None)

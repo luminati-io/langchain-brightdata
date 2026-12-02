@@ -26,7 +26,7 @@
 - **Search** - Query search engines with geo-targeting and language customization
 - **Fetch** - Read any web page, including bot-protected ones
 - **Scrape** - Extract structured data from Amazon, LinkedIn, and 100+ domains
-- **Find scrapers** - Look up the ready-made scraper for a site and the inputs it needs
+- **Search scrapers** - Look up the ready-made scraper for a site and the inputs it needs
 
 ---
 
@@ -167,15 +167,15 @@ Bright Data answers "still working" only after about a minute, so a limit under 
 
 ---
 
-### BrightDataFindScrapers
+### BrightDataSearchScrapers
 
 Find the ready-made Bright Data scraper for a site, and the inputs it needs. It only finds scrapers. It does not run them. It reads Bright Data's public scraper catalogue, so it needs no API key and sends none.
 
 ```python
-from langchain_brightdata import BrightDataFindScrapers
+from langchain_brightdata import BrightDataSearchScrapers
 
-find = BrightDataFindScrapers()
-found = find.invoke({"query": "amazon products", "limit": 1})
+search_scrapers = BrightDataSearchScrapers()
+found = search_scrapers.invoke({"query": "amazon products", "limit": 1})
 ```
 
 Use 1 to 3 simple keywords: a site name and a data type. The answer is one JSON string, best match first (shortened here to one of the five methods):
