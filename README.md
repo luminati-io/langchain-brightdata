@@ -178,13 +178,13 @@ search_scrapers = BrightDataSearchScrapers()
 found = search_scrapers.invoke({"query": "amazon products", "limit": 1})
 ```
 
-Use 1 to 3 simple keywords: a site name and a data type. The answer is one JSON string, best match first (shortened here to one of the five options):
+Use 1 to 3 simple keywords: a site name and a data type. The answer is one JSON string, best match first (shortened here to the first 6 of the 107 field names and one of the five options):
 
 ```json
-{"query": "amazon products", "results": [{"name": "Amazon products", "site": "amazon.com", "returns": ["title", "seller_name", "brand", "description", "initial_price", "currency", "availability", "reviews_count", "categories", "parent_asin", "... 97 more"], "options": [{"scraper": "gd_l7q7dkf244hwjntr0/discover_by_keyword", "params": ["keyword"], "optional": ["zipcode", "all_variations"]}]}], "unmatched_words": []}
+{"query": "amazon products", "results": [{"name": "Amazon products", "site": "amazon.com", "returns": ["title", "seller_name", "brand", "description", "initial_price", "currency"], "options": [{"scraper": "gd_l7q7dkf244hwjntr0/discover_by_keyword", "params": ["keyword"], "optional": ["zipcode", "all_variations"]}]}], "unmatched_words": []}
 ```
 
-Each scraper has one option per way of collecting. `scraper` is what `BrightDataRunScraper` takes, `params` names the inputs that option needs, and `optional` names the ones it also accepts. `returns` names the first 10 fields of the scraper's records, in the catalogue's order, then how many more there are; these are the names `fields` of `BrightDataRunScraper` takes. When the methods of a scraper list different fields, those of `collect_by_url` are shown. `unmatched_words` holds the query words that no scraper mentions. A misspelled site name is repaired and reported, as `"corrections": {"linkedn": "linkedin"}`. A pasted URL or domain is searched by its site name.
+Each scraper has one option per way of collecting. `scraper` is what `BrightDataRunScraper` takes, `params` names the inputs that option needs, and `optional` names the ones it also accepts. `returns` names every field of the scraper's records, names only, in the catalogue's order; these are the names `fields` of `BrightDataRunScraper` takes. When the methods of a scraper list different fields, those of `collect_by_url` are shown. `unmatched_words` holds the query words that no scraper mentions. A misspelled site name is repaired and reported, as `"corrections": {"linkedn": "linkedin"}`. A pasted URL or domain is searched by its site name.
 
 When there is something to say, a `note` comes right after `query`, before the results: no match, a word no scraper mentions, a corrected spelling, or inputs that could not be loaded (`params` is then `null`). `limit` is 1 to 10, default 5.
 

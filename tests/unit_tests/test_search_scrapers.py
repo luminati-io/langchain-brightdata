@@ -487,23 +487,11 @@ def test_returns_compact_json_with_the_fields_and_one_option_per_method(rsps):
     assert reply["unmatched_words"] == []
     amazon = "gd_l7q7dkf244hwjntr0"
     # "scraper" and "params" are what BrightDataRunScraper takes, and so are the names in
-    # "returns", for its "fields". No id and no method apart.
+    # "returns", for its "fields": all 107 of them. No id and no method apart.
     assert reply["results"][0] == {
         "name": "Amazon products",
         "site": "amazon.com",
-        "returns": [
-            "title",
-            "seller_name",
-            "brand",
-            "description",
-            "initial_price",
-            "currency",
-            "availability",
-            "reviews_count",
-            "categories",
-            "parent_asin",
-            "... 97 more",
-        ],
+        "returns": outputs(recorded(amazon)),
         "options": [
             {
                 "scraper": f"{amazon}/collect_by_url",
@@ -547,26 +535,44 @@ def test_a_search_is_one_gzipped_request_for_the_full_catalogue(rsps):
     assert request.req_kwargs["timeout"] == 30
 
 
-def test_returns_names_the_first_10_output_fields_in_the_file_order(rsps):
+def test_returns_names_every_output_field_in_the_file_order(rsps):
     serve_full(rsps)
 
     hit = find(BrightDataSearchScrapers(), "amazon reviews")["results"][0]
 
     fields = outputs(recorded(REVIEWS_ID))
     assert hit["name"] == "Amazon Reviews" and len(fields) == 27
-    assert hit["returns"] == fields[:10] + ["... 17 more"]
+    assert hit["returns"] == fields
     assert hit["returns"][:3] == ["url", "product_name", "product_rating"]
 
 
-@pytest.mark.parametrize("dataset_id, more", [(ZILLOW_ID, []), (APP_STORE_ID, ["... 1 more"])])
-def test_more_is_said_only_when_there_are_more_than_10(rsps, dataset_id, more):
+@pytest.mark.parametrize(
+    "dataset_id, count",
+    [(ZILLOW_ID, 10), (APP_STORE_ID, 11), (REVIEWS_ID, 27), (WALMART_ID, 102), (AMAZON_ID, 107)],
+)
+def test_returns_is_never_cut(rsps, dataset_id, count):
     serve_full(rsps)
 
     hit = find(BrightDataSearchScrapers(), dataset_id)["results"][0]
 
-    fields = outputs(recorded(dataset_id))
-    assert len(fields) == 10 + len(more)
-    assert hit["returns"] == fields[:10] + more
+    assert hit["returns"] == outputs(recorded(dataset_id))
+    assert len(hit["returns"]) == count
+    # Names only: no "... N more" and no descriptions or types.
+    assert all(isinstance(name, str) and not name.startswith("...") for name in hit["returns"])
+
+
+def test_returns_shows_the_names_a_task_needs_far_down_the_list(rsps):
+    serve_full(rsps)
+    tool = BrightDataSearchScrapers()
+
+    amazon = find(tool, AMAZON_ID)["results"][0]["returns"]
+    walmart = find(tool, WALMART_ID)["results"][0]["returns"]
+
+    # final_price is the 37th field of Amazon products. initial_price is the list price.
+    assert amazon.index("final_price") == 36
+    assert "initial_price" in amazon
+    # Walmart products names its product "product_name". There is no "name".
+    assert "product_name" in walmart and "name" not in walmart
 
 
 def test_when_the_methods_list_different_fields_collect_by_url_decides(rsps):
@@ -580,7 +586,7 @@ def test_when_the_methods_list_different_fields_collect_by_url_decides(rsps):
     hit = find(BrightDataSearchScrapers(), AMAZON_ID)["results"][0]
 
     assert hit["options"][-1]["scraper"] == f"{AMAZON_ID}/collect_by_url"
-    assert hit["returns"] == outputs(entry)[:10] + ["... 97 more"]
+    assert hit["returns"] == outputs(entry)
 
 
 def test_with_no_collect_by_url_the_first_method_that_lists_fields_decides(rsps):
@@ -671,7 +677,7 @@ def test_a_name_keeps_its_spaces_for_the_ranking_and_the_result_tidies_them(rsps
     hit = find(BrightDataSearchScrapers(), "walmart")["results"][0]
 
     assert hit["name"] == "Walmart - products"
-    assert hit["returns"] == outputs(recorded(WALMART_ID))[:10] + ["... 92 more"]
+    assert hit["returns"] == outputs(recorded(WALMART_ID))
 
 
 def test_entries_that_cannot_be_used_are_skipped(rsps):
@@ -937,7 +943,7 @@ def test_the_full_catalogue_is_tried_again_5_minutes_after_the_short_list_stood_
     clock["now"] += 1
     hit = find(tool, "walmart")["results"][0]
     assert hit["name"] == "Walmart - products"
-    assert hit["returns"][-1] == "... 92 more"
+    assert hit["returns"] == outputs(recorded(WALMART_ID))
     # From now on the full catalogue answers, and no details file is asked for.
     find(tool, "walmart products")
     assert urls(rsps)[3:] == [FULL_URL]

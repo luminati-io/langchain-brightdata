@@ -32,8 +32,6 @@ CATALOGUE_RETRY_AFTER = 5 * 60
 DETAILS_BUDGET = 20
 # Characters of the query that the reply repeats.
 QUERY_ECHO_LIMIT = 200
-# How many output field names a result shows in "returns" before "... N more".
-RETURNS_LIMIT = 10
 COLLECT = "collect_by_url"
 # A dataset id goes into the address of the details file, so only plain ids are used.
 _DATASET_ID = re.compile(r"[A-Za-z0-9_]+")
@@ -197,12 +195,15 @@ def _outputs(method: Any) -> List[str]:
 
 
 def _returns(described: Dict[str, Any], names: List[str]) -> Optional[List[str]]:
-    """The first output field names of a scraper: what "fields" of BrightDataRunScraper takes.
+    """Every output field name of a scraper, in the catalogue's order: what "fields" of
+    BrightDataRunScraper takes.
 
-    They come from the first method that lists any. When the methods list different
-    fields, collect_by_url's are used: the discover methods of many scrapers list little
-    more than their inputs, though they return the same records (seen for Amazon products
-    on 2026-12-02). None when no method lists any.
+    Names only, and none is left out: a field that is not shown cannot be asked for, and
+    the one a task needs is often far down the list (final_price is the 37th of 107 for
+    Amazon products on 2026-12-02). They come from the first method that lists any. When the methods list
+    different fields, collect_by_url's are used: the discover methods of many scrapers list
+    little more than their inputs, though they return the same records (seen for Amazon
+    products on 2026-12-02). None when no method lists any.
     """
     lists = [(name, _outputs(described.get(name))) for name in names]
     lists = [(name, fields) for name, fields in lists if fields]
@@ -211,10 +212,7 @@ def _returns(described: Dict[str, Any], names: List[str]) -> Optional[List[str]]
     fields = lists[0][1]
     if any(other != fields for _, other in lists[1:]):
         fields = dict(lists).get(COLLECT, fields)
-    shown = fields[:RETURNS_LIMIT]
-    if len(fields) > RETURNS_LIMIT:
-        shown.append(f"... {len(fields) - RETURNS_LIMIT} more")
-    return shown
+    return list(fields)
 
 
 def _tidy(text: Any) -> Any:
@@ -273,7 +271,7 @@ class BrightDataSearchScrapers(BaseTool):
     Searches the public scraper catalogue on docs.brightdata.com. It needs no API key and
     sends none. It only finds scrapers; it does not run them. Each option of a result
     holds the ``scraper`` and the ``params`` names that BrightDataRunScraper takes, and
-    ``returns`` names the first fields a scraper returns, for its ``fields``.
+    ``returns`` names every field a scraper returns, for its ``fields``.
 
     Example:
         .. code-block:: python
