@@ -4,11 +4,13 @@ from ._utilities import (
     BrightDataWebFetchAPIWrapper,
     BrightDataWebScraperAPIWrapper,
 )
+from .brightdata_find_scrapers import BrightDataFindScrapers
 from .brightdata_scraper import BrightDataWebScraperAPI
 from .brightdata_search import BrightDataSERP
 from .brightdata_web_fetch import BrightDataWebFetch
 
 __all__ = [
+    "BrightDataFindScrapers",
     "BrightDataSERP",
     "BrightDataWebFetch",
     "BrightDataWebScraperAPI",

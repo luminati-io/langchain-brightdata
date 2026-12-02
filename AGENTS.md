@@ -28,12 +28,13 @@ Before a PR is ready, also run a security review of the whole diff against `main
 - `tests/fixtures/` holds scrubbed recordings of real API replies. Never commit a real API key, zone name or customer data. Only a maintainer re-records them.
 - `tests/unit_tests/snapshots/tool_contract.json` records what an LLM sees from each tool. Change it only on purpose (`UPDATE_TOOL_CONTRACT=1`, see `tests/unit_tests/test_tool_contract.py`) and get the diff reviewed.
 - Never push `v*` tags and never approve the `pypi` environment. Releases belong to the maintainer.
-- Never edit `publish.yml`, `ci.yml`, `security.yml`, `evals.yml`, `evals/web_fetch/grade.py`, `evals/web_fetch/judge/judge.mjs`, the `threshold` and the `known_fails` list in `evals/web_fetch/cases.json`, `evals/search/grade.py`, `evals/search/judge/judge.mjs`, `evals/search/judge/precheck.mjs`, the `threshold` and the `known_fails` list in `evals/search/cases.json`, `scripts/release_guard.py`, `RELEASING.md` or `AGENTS.md` without the maintainer's review.
+- Never edit `publish.yml`, `ci.yml`, `security.yml`, `evals.yml`, `evals/web_fetch/grade.py`, `evals/web_fetch/judge/judge.mjs`, the `threshold` and the `known_fails` list in `evals/web_fetch/cases.json`, `evals/search/grade.py`, `evals/search/judge/judge.mjs`, `evals/search/judge/precheck.mjs`, the `threshold` and the `known_fails` list in `evals/search/cases.json`, the thresholds in `evals/scraper_search/cases.json`, `scripts/release_guard.py`, `RELEASING.md` or `AGENTS.md` without the maintainer's review.
 - Pin every new GitHub Action by full commit SHA with a version comment, like the existing steps: `uses: owner/action@<full sha> # vX.Y.Z`.
 
 ## Where things are
 
 - `langchain_brightdata/`: the package. `brightdata_search.py` (BrightDataSERP), `brightdata_web_fetch.py` (BrightDataWebFetch), `brightdata_scraper.py` (BrightDataWebScraperAPI and its dataset ids), `_utilities.py` (API wrappers).
+- `langchain_brightdata/brightdata_find_scrapers.py`: BrightDataFindScrapers. It reads the public scraper catalogue on docs.brightdata.com and sends no API key. `_scraper_search.py` holds its ranking, a pure function with no network.
 - `tests/conftest.py`: the fake key every test gets.
 - `tests/unit_tests/`: offline, replay, LangChain standard, tool contract and release guard tests.
 - `tests/fixtures/`: the recorded replies the replay tests serve.
@@ -42,6 +43,7 @@ Before a PR is ready, also run a security review of the whole diff against `main
 - `.github/workflows/publish.yml`: the only workflow that uploads to PyPI.
 - `evals/web_fetch/`: the live eval of BrightDataWebFetch. `cases.json` lists the pages, the bad inputs and the known fails. `run.py` calls the tool against the real API (`python -m evals.web_fetch.run`, needs `BRIGHTDATA_TEST_API_KEY`, makes paid calls). `grade.py` works out from Bright Data's replies whether the tool did its job, and holds the bar a release has to reach; it is tested offline in `tests/unit_tests/test_eval_web_fetch.py`. `capture_reference.mjs` opens each page in a real browser, and `judge/judge.mjs` is the content judge (Claude, through the `claude` CLI) that reads every page the tool returned; `node evals/web_fetch/judge/test_validate.mjs` tests its own checks offline.
 - `evals/search/`: the live eval of BrightDataSERP. `cases.json` lists the searches, the inputs that must be refused and the known fails. `run.py` calls the tool against the real API (`python -m evals.search.run`, needs `BRIGHT_DATA_API_KEY`), `grade.py` holds the rules, and `judge/` holds code checks (`precheck.mjs`) and three Claude judges, one question each (`judge.mjs`). In observe mode: it reports and does not stop a release yet.
+- `evals/scraper_search/`: the offline eval of the BrightDataFindScrapers ranking. `cases.json` holds 126 labelled queries and the thresholds, `catalogue_snapshot.json` is the pinned catalogue, and `grade.py` scores the ranking (`python -m evals.scraper_search.grade`, no key, no network). `tests/unit_tests/test_eval_scraper_search.py` runs it on every PR.
 - `.github/workflows/evals.yml`: runs the evals weekly, on demand, and before every release (called by `publish.yml`). Not on pull requests.
 - `.github/workflows/security.yml`: scans for secrets (gitleaks), vulnerable dependencies (pip-audit), risky code (bandit), workflow mistakes (zizmor) and CodeQL findings; `security-ok` is its one result.
 - `.github/dependabot.yml`: weekly updates for the pinned actions.

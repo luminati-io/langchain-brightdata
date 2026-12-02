@@ -1,0 +1,1485 @@
+{
+  "thresholds": {
+    "in_top_5": 0.9,
+    "first_place": 0.8,
+    "absent_site_flagged": 0.8
+  },
+  "threshold_note": "Measured on 2026-12-02 over all 126 cases: 81/86 (94%) in the 5 returned, 72/86 (84%) in first place, 35/40 (88%) absent sites flagged, so each bar sits a few cases under its score. The maintainer sets these bars.",
+  "catalogue_sha256": "2d82127bccb5603fbf2d81f337fd2f7440c9f0abc35056b6307262f54fbff13e",
+  "cases": [
+    {
+      "n": 14,
+      "query": "facebook group posts",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_lz11l67o2cb3r0lkj3"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 7,
+      "query": "asos products",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_ldbg7we91cp53nr2z4"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 26,
+      "query": "airbnb rentals",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_ld7ll037kqy322v05"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 23,
+      "query": "google maps restaurants",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_m8ebnr0q2qlklc02fz"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 4,
+      "query": "etsy shop items",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_ltppk0jdv1jqz25mz"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 29,
+      "query": "zillow homes",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_lfqkr8wm13ixtbd8f5",
+        "gd_m794g571225l6vm7gh",
+        "gd_m71oxpvxwr113ehqg"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 43,
+      "query": "mercadolibre products",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_m7re62tb1w88ymy86r"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 20,
+      "query": "indeed job listings",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_l4dx9j9sscpvs7no2"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 2,
+      "query": "walmart product prices",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_l95fol7l1ru6rlo116",
+        "gd_m693oc1r1gebnayxq",
+        "gd_m7khey0wb7wviejgj"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 12,
+      "query": "instagram profile",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_l1vikfch901nx3by4"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 17,
+      "query": "pinterest pins",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_lk0sjs4d21kdr7cnlv"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 18,
+      "query": "youtube channel videos",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_lk56epmy2i5g7lzu0k"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 19,
+      "query": "twitch streamers",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_m5wbb7fp2ktz2483hl"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 39,
+      "query": "github repo",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_lyrexgxc24b3d4imjt"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 38,
+      "query": "app store reviews",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_m734msue16e0adkbit"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 34,
+      "query": "trustpilot company ratings",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_lm5zmhwd2sni130p"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 44,
+      "query": "rakuten items",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_ms4owhk913iwbz628u",
+        "gd_ms4mj9jape189omad",
+        "gd_ms4pac302a56ml3ged"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 25,
+      "query": "booking hotel prices",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_mdy9ld3p1e0oqlj9g4",
+        "gd_m4bf7a917zfezv9d5",
+        "gd_m5mbdl081229ln6t4a"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 35,
+      "query": "bbc news articles",
+      "style": "site_and_type",
+      "acceptable": [],
+      "absent_site_words": [
+        "bbc"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 28,
+      "query": "skyscanner flights",
+      "style": "site_and_type",
+      "acceptable": [],
+      "absent_site_words": [
+        "skyscanner"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 40,
+      "query": "autotrader used cars",
+      "style": "site_and_type",
+      "acceptable": [],
+      "absent_site_words": [
+        "autotrader"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 22,
+      "query": "stepstone jobs",
+      "style": "site_and_type",
+      "acceptable": [],
+      "absent_site_words": [
+        "stepstone"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 46,
+      "query": "realtor.com",
+      "style": "site_only",
+      "acceptable": [],
+      "absent_site_words": [
+        "realtor.com"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 58,
+      "query": "craigslist",
+      "style": "site_only",
+      "acceptable": [
+        "gd_mrxgx25j1h5cj2g888"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 55,
+      "query": "lazada",
+      "style": "site_only",
+      "acceptable": [
+        "gd_lk14r4zxuiw2uxpk6",
+        "gd_lwd9icor28eg4srnxi",
+        "gd_lub6mys21lzcklkq1z"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 52,
+      "query": "imdb",
+      "style": "site_only",
+      "acceptable": [
+        "gd_l1vikf2h1a4t6x8qzu"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 49,
+      "query": "amazon.de",
+      "style": "site_only",
+      "acceptable": [
+        "gd_le8e811kzy4ggddlq",
+        "gd_l7q7dkf244hwjntr0",
+        "gd_lwhideng15g8jg63s7",
+        "gd_lwdb4vjm1ehb499uxs",
+        "gd_lhotzucw1etoe5iw1k"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 53,
+      "query": "quora",
+      "style": "site_only",
+      "acceptable": [
+        "gd_lvz1rbj81afv3m6n5y"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 56,
+      "query": "vinted",
+      "style": "site_only",
+      "acceptable": [
+        "gd_mk25b4rw17kwn6eb9p"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 47,
+      "query": "agoda",
+      "style": "site_only",
+      "acceptable": [
+        "gd_map50uaq2gyjvbxgls",
+        "gd_m837ssst155rq3a1xo",
+        "gd_mdyifvvo181pcrpew6",
+        "gd_mrdiq978a0q6aplbp"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 69,
+      "query": "facebook marketplace listing scraper",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_lvt9iwuh6fbcwmx1a"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 74,
+      "query": "x.com posts by hashtag",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_lwxkxvnf1cynvib9co"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 63,
+      "query": "Linkedin people profiles data",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_l1viktl72bvl7bjuj0",
+        "gd_m8d03he47z8nwb5xc"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 68,
+      "query": "TikTok Shop product",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_m45m1u911dsa4274pi",
+        "gd_mdr83qr42wd1wt7vm"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 66,
+      "query": "Youtube video comment",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_lk9q0ew71spt1mxywf"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 78,
+      "query": "Zilow property price history",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_lxu1cz9r88uiqsosl"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 70,
+      "query": "get all reviews of a hotel on trip advisor",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_mvi5vi2v21f6irc8sk"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 77,
+      "query": "need airbnb listing details and price per night",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_ld7ll037kqy322v05"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 79,
+      "query": "LinkedIn Jobs postings search",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_lpfll7v5hcqtkxl6l"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 67,
+      "query": "find me a tool that pulls walmart products by keyword",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_l95fol7l1ru6rlo116",
+        "gd_m693oc1r1gebnayxq",
+        "gd_m7khey0wb7wviejgj"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 100,
+      "query": "apartment rentals",
+      "style": "category_only",
+      "acceptable": [
+        "gd_lfqkr8wm13ixtbd8f5",
+        "gd_m794g571225l6vm7gh",
+        "gd_m71oxpvxwr113ehqg",
+        "gd_mtlfva9g1nahl6vwqi",
+        "gd_lnabksndfp1pegwzh",
+        "gd_l3cvjh111l943r4awk",
+        "gd_ld739mwou49s5y9ko",
+        "gd_mj8aqitubss2k47k3",
+        "gd_lftpmbga1jwon80ddh",
+        "gd_lfsa1vgv183347v45m",
+        "gd_lfsblgpf2oq16yrbny",
+        "gd_lg3nvn6ibrhbotstw",
+        "gd_mvjdrs271j69liojxn",
+        "gd_lgfdx3l01behlrboh7",
+        "gd_lfsbhfgo2bglgrecm6"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 92,
+      "query": "flight prices",
+      "style": "category_only",
+      "acceptable": [
+        "gd_mhng7wen1rw0a3gvpf",
+        "gd_mt068pwp1b884dcqs2"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 84,
+      "query": "customer reviews",
+      "style": "category_only",
+      "acceptable": [
+        "gd_le8e811kzy4ggddlq",
+        "gd_mpql1v8g2o8o6l1wzd",
+        "gd_mv3s5qosodai3txro",
+        "gd_mv3sjwxu23yia3lifg",
+        "gd_mj9jrgoy1f93j7k7cq",
+        "gd_mix33e7n26uan8vavg",
+        "gd_mk6kvsj023gv9hm7t6",
+        "gd_mjh45l7hjikjzt6w9",
+        "gd_mk6ks7itee98l902s",
+        "gd_lub6mys21lzcklkq1z",
+        "gd_lm5zmhwd2sni130p",
+        "gd_l88xvdka1uao86xvlb",
+        "gd_lztojazw1389985ops",
+        "gd_lgzhlu9323u3k24jkv",
+        "gd_luzfs1dn2oa0teb81",
+        "gd_m0dtqpiu1mbcyc2g86",
+        "gd_mrdhjs2bbrqyjog99",
+        "gd_mrdiq978a0q6aplbp",
+        "gd_mvi5vi2v21f6irc8sk",
+        "gd_m734msue16e0adkbit",
+        "gd_m6zagkt024uwvvwuyu"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 98,
+      "query": "vacation rentals",
+      "style": "category_only",
+      "acceptable": [
+        "gd_ld7ll037kqy322v05"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 97,
+      "query": "fashion products",
+      "style": "category_only",
+      "acceptable": [
+        "gd_ldbg7we91cp53nr2z4",
+        "gd_mkv55s1f23yjzsl4ix",
+        "gd_lct4vafw1tgx27d4o0",
+        "gd_mls18psj2jiho44xpy",
+        "gd_lebec5ir293umvxh5g",
+        "gd_mm38gqkl1slezcf5zl",
+        "gd_lbqj6l5s28ofha6mlk",
+        "gd_lcyua5iy1go06own9d",
+        "gd_mosh3s7wdb7jafn85",
+        "gd_mos9z87d2pv9guvxu9",
+        "gd_lptvxr8b1qx1d9thgp",
+        "gd_molhfjtb113w8pwftj",
+        "gd_molhhkgn1v8oxaygeu",
+        "gd_mrulc25s8wsju1zav",
+        "gd_mq7rnac59rz968ata",
+        "gd_movj08ohe2ptnihj0",
+        "gd_mou0g4vy263cj383rd",
+        "gd_mljii6pskwn5c7bmo",
+        "gd_mlhv0zzwnxx4lgvtr",
+        "gd_mli1gsk91uo2gmk11x",
+        "gd_lcxf9r252p7e46ul5b",
+        "gd_mlji7hl329c5k1kb3x",
+        "gd_mljj1g2v1vpljytki5",
+        "gd_mktlu1us1uwt60iba0",
+        "gd_le6plu065keypwyir",
+        "gd_mlj8nwjt23cmzftpax",
+        "gd_moviqcj81iickilump",
+        "gd_mlf5audc23t38sgiay",
+        "gd_molhmchl4sjlxakw",
+        "gd_mm7uoa9p2o41r9olch",
+        "gd_molhgrct1jg8o0c3qv",
+        "gd_mlf31v5bw4fm8n1cz",
+        "gd_mm276ndp2ldjwmf51d",
+        "gd_mm1zqyo61zzvsb9ux",
+        "gd_motp9vlj1fgvbsil4a",
+        "gd_mpmdrst422d7k3u5b8",
+        "gd_mq5e8hpl1wnf3mjyng",
+        "gd_mptnxfgm1ily0m3u1r",
+        "gd_mtu8anql1pmm9ls2jb",
+        "gd_mm9aztr1x40sppnvv"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 83,
+      "query": "hotel room rates",
+      "style": "category_only",
+      "acceptable": [
+        "gd_mdy9ld3p1e0oqlj9g4",
+        "gd_m5mbdl081229ln6t4a",
+        "gd_m4bf7a917zfezv9d5",
+        "gd_mdyifvvo181pcrpew6",
+        "gd_m837ssst155rq3a1xo",
+        "gd_map50uaq2gyjvbxgls",
+        "gd_mg3gjfmg12tc2n5d4d",
+        "gd_mmt7ee9m1r245mjv0v",
+        "gd_mb7q8vuuej1nso8j2",
+        "gd_mb7vkuzsszex4nit6",
+        "gd_mt8ckb0n19c1kdro9v"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 96,
+      "query": "local businesses",
+      "style": "category_only",
+      "acceptable": [
+        "gd_m8ebnr0q2qlklc02fz",
+        "gd_lgugwl0519h1p14rwk",
+        "gd_mu43dtjq1dkcx739ag",
+        "gd_mu41opzve4flo9rlc"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 90,
+      "query": "company information",
+      "style": "category_only",
+      "acceptable": [
+        "gd_l1vikfnt1wgvvqz95w",
+        "gd_l1vijqt9jfj7olije",
+        "gd_l1vilaxi10wutoage7",
+        "gd_m4ijiqfp2n9oe3oluj",
+        "gd_m0ci4a4ivx3j5l6nx",
+        "gd_l1vilsfd1xpsndbtpr",
+        "gd_l7j0bx501ockwldaqf",
+        "gd_l7qekxkv2i7ve6hx1s",
+        "gd_lmrpz3vxmz972ghd7"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 82,
+      "query": "job openings",
+      "style": "category_only",
+      "acceptable": [
+        "gd_l4dx9j9sscpvs7no2",
+        "gd_lpfll7v5hcqtkxl6l",
+        "gd_lpfbbndm1xnopbrcr0"
+      ],
+      "absent_site_words": [],
+      "split": "tuning"
+    },
+    {
+      "n": 119,
+      "query": "usaspending contracts",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "usaspending"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 113,
+      "query": "head-fi threads",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "head-fi"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 104,
+      "query": "bolha ads",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "bolha"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 102,
+      "query": "drushim jobs",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "drushim"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 123,
+      "query": "sharepoint documents",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "sharepoint"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 101,
+      "query": "yad2 apartments",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "yad2"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 106,
+      "query": "sahibinden cars",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "sahibinden"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 124,
+      "query": "shopnara products",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "shopnara"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 127,
+      "query": "homelyst properties",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "homelyst"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 121,
+      "query": "jira tickets",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "jira"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 125,
+      "query": "travelonda hotel deals",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "travelonda"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 103,
+      "query": "finn.no listings",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "finn.no"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 129,
+      "query": "carzento listings",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "carzento"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 110,
+      "query": "friendster profiles",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "friendster"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 118,
+      "query": "companies house records",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "companies",
+        "house"
+      ],
+      "split": "tuning"
+    },
+    {
+      "n": 11,
+      "query": "instacart grocery prices",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_mljhotxi146iliaa3d",
+        "gd_mju3omd7fdyi32u0j"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 6,
+      "query": "shein dresses",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_mkv55s1f23yjzsl4ix"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 10,
+      "query": "tesco groceries",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_mrul57p018d4seuqfm"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 37,
+      "query": "google play apps",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_lsk382l8xei8vzm4u"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 33,
+      "query": "crunchbase funding rounds",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_l1vijqt9jfj7olije"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 9,
+      "query": "ikea furniture",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_le2lfu10qrjmrqo60",
+        "gd_mkv4fjbm1p0ekpw5vh"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 32,
+      "query": "yahoo finance quotes",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_lmrpz3vxmz972ghd7"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 3,
+      "query": "ebay sold listings",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_ltr9mjt81n0zzdk1fb"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 13,
+      "query": "tiktok comments",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_lkf2st302ap89utw5k"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 8,
+      "query": "best buy laptops",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_ltre1jqe1jfr7cccf"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 5,
+      "query": "zara clothing",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_lct4vafw1tgx27d4o0",
+        "gd_mls18psj2jiho44xpy"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 24,
+      "query": "yelp business reviews",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_lgzhlu9323u3k24jkv"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 1,
+      "query": "amazon reviews",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_le8e811kzy4ggddlq"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 15,
+      "query": "linkedin company page",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_l1vikfnt1wgvvqz95w"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 30,
+      "query": "rightmove properties",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_mtlfva9g1nahl6vwqi"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 16,
+      "query": "reddit threads",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_lvz8ah06191smkebj4",
+        "gd_lvzdpsdlw09j6t702"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 45,
+      "query": "flipkart phones",
+      "style": "site_and_type",
+      "acceptable": [
+        "gd_mljhtaoe2n284ux79e",
+        "gd_miclurf22isv1rslin",
+        "gd_mj85tmhylhmbazp6h"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 42,
+      "query": "doordash menus",
+      "style": "site_and_type",
+      "acceptable": [],
+      "absent_site_words": [
+        "doordash"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 41,
+      "query": "mobile.de car listings",
+      "style": "site_and_type",
+      "acceptable": [],
+      "absent_site_words": [
+        "mobile.de"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 31,
+      "query": "idealista apartments",
+      "style": "site_and_type",
+      "acceptable": [],
+      "absent_site_words": [
+        "idealista"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 36,
+      "query": "reuters headlines",
+      "style": "site_and_type",
+      "acceptable": [],
+      "absent_site_words": [
+        "reuters"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 57,
+      "query": "expedia",
+      "style": "site_only",
+      "acceptable": [],
+      "absent_site_words": [
+        "expedia"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 51,
+      "query": "target.com",
+      "style": "site_only",
+      "acceptable": [
+        "gd_ltppk5mx2lp0v1k0vo"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 54,
+      "query": "wayfair",
+      "style": "site_only",
+      "acceptable": [
+        "gd_ltr9ne3p24zrhrbu28"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 48,
+      "query": "linkedin.com",
+      "style": "site_only",
+      "acceptable": [
+        "gd_l1vikfnt1wgvvqz95w",
+        "gd_l1viktl72bvl7bjuj0",
+        "gd_m8d03he47z8nwb5xc",
+        "gd_lyy3tktm25m4avu764",
+        "gd_lpfll7v5hcqtkxl6l"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 60,
+      "query": "snapchat",
+      "style": "site_only",
+      "acceptable": [
+        "gd_maxv8l0y12r9y28uus",
+        "gd_ma0ydx431w6stl16ge"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 59,
+      "query": "home depot",
+      "style": "site_only",
+      "acceptable": [
+        "gd_lmusivh019i7g97q2n",
+        "gd_lmyvvktscoojdor83",
+        "gd_mp9iy6av1g2wu8v5ds"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 50,
+      "query": "aliexpress",
+      "style": "site_only",
+      "acceptable": [
+        "gd_mlj9v75u1w1jvaxvwp"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 61,
+      "query": "scraper for Amazon best sellers",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_l7q7dkf244hwjntr0",
+        "gd_lwhideng15g8jg63s7"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 73,
+      "query": "scrape indeed jobs by location and keyword",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_l4dx9j9sscpvs7no2"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 64,
+      "query": "instgram reels",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_lyclm20il4r5helnj"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 75,
+      "query": "google map review",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_luzfs1dn2oa0teb81"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 62,
+      "query": "get twitter tweets from a user",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_lwxkxvnf1cynvib9co"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 71,
+      "query": "Glassdor company reviews",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_l7j1po0921hbu0ri1z"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 65,
+      "query": "data from Google Shopping results",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_ltppk50q18kdw67omz",
+        "gd_m31f2k0d2m1bah4f3b"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 80,
+      "query": "fb page posts",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_lkaxegm826bjpoo9m5"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 76,
+      "query": "Booking.com hotel listings scraper",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_m5mbdl081229ln6t4a",
+        "gd_mdy9ld3p1e0oqlj9g4",
+        "gd_m4bf7a917zfezv9d5"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 72,
+      "query": "Ebay item",
+      "style": "sloppy",
+      "acceptable": [
+        "gd_ltr9mjt81n0zzdk1fb"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 85,
+      "query": "social media posts",
+      "style": "category_only",
+      "acceptable": [
+        "gd_lk5ns7kz21pck8jpis",
+        "gd_lyclm20il4r5helnj",
+        "gd_lkaxegm826bjpoo9m5",
+        "gd_lz11l67o2cb3r0lkj3",
+        "gd_lyclm1571iy3mv57zw",
+        "gd_lyclm3ey2q6rww027t",
+        "gd_lu702nij2f790tmv9h",
+        "gd_m7n5v2gq296pex2f5m",
+        "gd_m7n5ixlw1gc4no56kx",
+        "gd_m736hjp71lejc5dc0l",
+        "gd_lwxkxvnf1cynvib9co",
+        "gd_lyy3tktm25m4avu764",
+        "gd_lvz8ah06191smkebj4",
+        "gd_lk0sjs4d21kdr7cnlv",
+        "gd_md75myxy14rihbjksa",
+        "gd_m6hn4r5s27zfhc7w4",
+        "gd_ma0ydx431w6stl16ge",
+        "gd_lk56epmy2i5g7lzu0k",
+        "gd_lvz1rbj81afv3m6n5y"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 86,
+      "query": "used car listings",
+      "style": "category_only",
+      "acceptable": [
+        "gd_m0dnkkfg1t7mkmtsq7",
+        "gd_lfsbqgb01iiit5ppju",
+        "gd_mrxgx25j1h5cj2g888",
+        "gd_ld73zt91j10sphddj"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 87,
+      "query": "stock prices",
+      "style": "category_only",
+      "acceptable": [
+        "gd_lmrpz3vxmz972ghd7"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 99,
+      "query": "employee reviews",
+      "style": "category_only",
+      "acceptable": [
+        "gd_l7j1po0921hbu0ri1z"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 93,
+      "query": "influencer profiles",
+      "style": "category_only",
+      "acceptable": [
+        "gd_l1vikfch901nx3by4",
+        "gd_l1villgoiiidt09ci",
+        "gd_lk538t2k2p1k3oos71",
+        "gd_lwxmeb2u1cniijd7t4",
+        "gd_mf124a0511bauquyow",
+        "gd_mf0urb782734ik94dz",
+        "gd_mde7jg3ld2h3hnnf2",
+        "gd_maxv8l0y12r9y28uus",
+        "gd_lk0zv93c2m9qdph46z",
+        "gd_m5wbb7fp2ktz2483hl"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 81,
+      "query": "homes for sale",
+      "style": "category_only",
+      "acceptable": [
+        "gd_lfqkr8wm13ixtbd8f5",
+        "gd_m794g571225l6vm7gh",
+        "gd_m71oxpvxwr113ehqg",
+        "gd_mtlfva9g1nahl6vwqi",
+        "gd_lnabksndfp1pegwzh",
+        "gd_l3cvjh111l943r4awk",
+        "gd_ld739mwou49s5y9ko",
+        "gd_mj8aqitubss2k47k3",
+        "gd_lftpmbga1jwon80ddh",
+        "gd_lfsa1vgv183347v45m",
+        "gd_lfsblgpf2oq16yrbny",
+        "gd_lg3nvn6ibrhbotstw",
+        "gd_mvjdrs271j69liojxn",
+        "gd_lgfdx3l01behlrboh7",
+        "gd_lfsbhfgo2bglgrecm6"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 91,
+      "query": "mobile app reviews",
+      "style": "category_only",
+      "acceptable": [
+        "gd_m734msue16e0adkbit",
+        "gd_m6zagkt024uwvvwuyu"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 95,
+      "query": "video comments",
+      "style": "category_only",
+      "acceptable": [
+        "gd_lk9q0ew71spt1mxywf",
+        "gd_lkf2st302ap89utw5k",
+        "gd_ltppn085pokosxh13",
+        "gd_lkay758p1eanlolqw8"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 94,
+      "query": "grocery prices",
+      "style": "category_only",
+      "acceptable": [
+        "gd_mrul57p018d4seuqfm",
+        "gd_mrul6fboecmswgvrj",
+        "gd_mrul7kho2l869w0vrh",
+        "gd_mrulao3t12pyol87lt",
+        "gd_movisl0r1s0eo3e2tu",
+        "gd_mq6qggtc1l9i1iiukm",
+        "gd_motpbhvb1rug73qdrr",
+        "gd_mosh14b1105qxncw6f",
+        "gd_mr3kczifexu9uzzlm",
+        "gd_mpmj1v0u2ibqikg40p",
+        "gd_mosh8nanycq1e5r6g",
+        "gd_mkb412dtb8ph8iddw",
+        "gd_mpccreyb1y3h6uxs2j",
+        "gd_mq6orx9de4axylpve",
+        "gd_mogx9thmt4szn89a0",
+        "gd_mpz8ms1iqg0fbaw8l",
+        "gd_mhlod8vh2kwgoi9yw3",
+        "gd_miqwzhzl2m2qjg79ci",
+        "gd_mljhotxi146iliaa3d",
+        "gd_mju3omd7fdyi32u0j",
+        "gd_mjtoswts1wosm0333h",
+        "gd_l95fol7l1ru6rlo116",
+        "gd_m693oc1r1gebnayxq",
+        "gd_mkcbmac44j178pook",
+        "gd_mljead55j96getj3h",
+        "gd_mm3gd9wmbdp67oxsf",
+        "gd_ltppk5mx2lp0v1k0vo"
+      ],
+      "absent_site_words": [],
+      "split": "hidden"
+    },
+    {
+      "n": 109,
+      "query": "google plus profiles",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "google",
+        "plus"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 128,
+      "query": "reviewhive ratings",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "reviewhive"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 120,
+      "query": "ted europa tenders",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "ted",
+        "europa"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 116,
+      "query": "mumsnet discussions",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "mumsnet"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 105,
+      "query": "jiji.ng products",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "jiji.ng"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 117,
+      "query": "sec edgar filings",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "sec",
+        "edgar"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 112,
+      "query": "yahoo answers questions",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "yahoo",
+        "answers"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 130,
+      "query": "snapgrid profiles",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "snapgrid"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 126,
+      "query": "jobvento listings",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "jobvento"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 111,
+      "query": "orkut communities",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "orkut"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 108,
+      "query": "vine videos",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "vine"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 122,
+      "query": "confluence pages",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "confluence"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 114,
+      "query": "bogleheads forum posts",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "bogleheads"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 115,
+      "query": "flyertalk threads",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "flyertalk"
+      ],
+      "split": "hidden"
+    },
+    {
+      "n": 107,
+      "query": "tori.fi listings",
+      "style": "obscure_or_absent",
+      "acceptable": [],
+      "absent_site_words": [
+        "tori.fi"
+      ],
+      "split": "hidden"
+    }
+  ]
+}
