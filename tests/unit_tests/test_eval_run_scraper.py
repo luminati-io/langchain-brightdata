@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 import pytest
+import requests
 import responses
 
 from evals.run_scraper import live_check
@@ -41,7 +42,7 @@ def test_the_dry_run_lists_the_cases_and_calls_nothing(capsys):
     assert live_check.main(["--dry-run"]) == 0
 
     said = capsys.readouterr().out
-    assert said.startswith("8 cases, 17 billable records at most")
+    assert said.startswith("8 cases, 17 billable records expected")
     assert said.rstrip().endswith("Dry run: nothing was called.")
     assert all(case["name"] in said for case in KEY["cases"])
 
@@ -50,18 +51,46 @@ def test_the_readme_states_the_same_number_of_records():
     readme = (ROOT / "evals" / "run_scraper" / "README.md").read_text("utf-8")
     total = live_check.max_records(KEY["cases"])
 
-    assert f"billed for {total} records at most ({len(KEY['cases'])} cases)" in readme
+    assert f"billed for {total} records ({len(KEY['cases'])} cases)" in readme
 
 
-def test_no_case_can_bill_more_than_its_limit():
+def test_no_case_expects_fewer_records_than_it_asks_for():
+    # A discover case with no limit asks for the tool's default limit. A collect is
+    # expected to give one record per URL; the check fails it when Bright Data serves more.
+    default = BrightDataRunScraper().default_limit
     for case in KEY["cases"]:
         expect = case["expect"]
         if expect.get("status") == "done":
-            limit = case["args"].get("limit", 1)
+            discover = "/discover_by_" in case["args"]["scraper"]
+            limit = case["args"].get("limit", default if discover else 1)
             assert case["bills_at_most"] == limit and expect["count_max"] == limit, case["name"]
         else:
             assert case["bills_at_most"] == 0, case["name"]
         assert len(case["args"]["params"]) >= 1
+
+
+def test_every_case_holds_what_its_checks_read():
+    assert live_check.problems(KEY) == []
+
+
+@pytest.mark.parametrize(
+    "drop", ["seconds_under", "chars_under", "status", "count_min", "count_max"]
+)
+def test_a_case_that_cannot_be_judged_stops_the_run_before_any_call(monkeypatch, capsys, drop):
+    broken = json.loads(json.dumps(KEY))
+    del broken["cases"][0]["expect"][drop]
+    monkeypatch.setattr(live_check, "load_cases", lambda: broken)
+    monkeypatch.setattr(BrightDataRunScraper, "_run", lambda *a, **k: pytest.fail("called"))
+
+    assert live_check.main([]) == 2
+    said = capsys.readouterr().out
+    assert said.startswith("cases.json is not complete, so nothing was called:")
+    assert f"linkedin company, two fields: expect needs {drop}" in said
+
+
+def test_an_only_text_that_matches_no_case_calls_nothing(capsys):
+    assert live_check.main(["--only", "amazn"]) == 2
+    assert capsys.readouterr().out == 'No case name holds "amazn". Nothing was called.\n'
 
 
 def test_without_a_key_nothing_is_called(monkeypatch, capsys):
@@ -97,6 +126,70 @@ def test_a_running_job_is_picked_up_with_the_same_limit_and_fields():
     assert picked_up is True
     assert calls[1] == {"job_id": "sd_example", "limit": 10, "fields": ["title", "asin"]}
     assert live_check.check(case, text, seconds, picked_up) == []
+
+
+@pytest.mark.parametrize(
+    "trouble",
+    [
+        {"body": requests.exceptions.ReadTimeout("slow")},
+        # The recorded HTTP 500 of this API, served to the pickup.
+        {"body": SAID["unknown field name"]["body"], "status": 500},
+    ],
+)
+def test_a_pickup_that_gets_no_answer_is_made_again(trouble):
+    case = CASES["amazon keyword, limit 10 (slow)"]
+    with responses.RequestsMock() as rsps:
+        serve(rsps, "discover still running")
+        rsps.add(responses.GET, SNAPSHOT, **trouble)
+        serve(rsps, "job ready", responses.GET, SNAPSHOT)
+
+        text, seconds, picked_up = answer_with(case, BrightDataRunScraper(wait_seconds=0))
+
+    assert picked_up is True
+    assert live_check.check(case, text, seconds, picked_up) == []
+
+
+def test_no_pickup_starts_after_the_longest_wait(monkeypatch):
+    # A fake clock and a stand-in tool that always answers "running" in 1 second.
+    case = CASES["amazon keyword, limit 10 (slow)"]
+    clock = {"now": 0.0}
+    started = []
+
+    def invoke(args):
+        started.append(clock["now"])
+        clock["now"] += 1
+        return json.dumps({"status": "running", "job_id": "sd_example", "count": 0, "records": []})
+
+    def sleep(seconds):
+        clock["now"] += seconds
+
+    monkeypatch.setattr(live_check.time, "monotonic", lambda: clock["now"])
+    live_check.run_case(case, invoke, 30, 300, sleep)
+
+    assert started[-1] < 300 and len(started) == 10
+
+
+def test_records_served_over_the_expected_number_fail_the_case():
+    # The tool cuts the reply to the limit, so only Bright Data's own reply shows how many
+    # records it served. The recorded discover reply holds 3; the case expects 2.
+    case = CASES["walmart keyword and domain, limit 2"]
+    with responses.RequestsMock() as rsps:
+        serve(rsps, "discover with fields")
+        with live_check.Served() as served:
+            text, seconds, picked_up = live_check.run_case(
+                case, BrightDataRunScraper(wait_seconds=0).invoke, 30, 300, lambda s: None
+            )
+
+    assert served.records == 3
+    assert json.loads(text)["count"] == 2
+    assert live_check.check(case, text, seconds, picked_up, served.records)[0] == (
+        "Bright Data served 3 records, the case expects 2 at most"
+    )
+    assert requests.post.__name__ == "post"
+
+
+def answer_with(case, tool):
+    return live_check.run_case(case, tool.invoke, 30, 300, lambda s: None)
 
 
 def test_the_dead_page_case_passes_on_the_recorded_dead_page():

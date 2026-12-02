@@ -1,5 +1,5 @@
 {
-  "_note": "Cases of the paid live check of BrightDataRunScraper (python -m evals.run_scraper.live_check). \"args\" is what the tool is called with. \"bills_at_most\" is the most records the case can be billed for. \"expect\" holds the checks: status, count_min and count_max, fields that must be in every record and not empty, error_code of the first failed row, error_says (text the refusal must hold), and the bounds seconds_under and chars_under. \"slow\": true marks the case that is expected to answer \"running\" first.",
+  "_note": "Cases of the paid live check of BrightDataRunScraper (python -m evals.run_scraper.live_check). \"args\" is what the tool is called with. \"bills_at_most\" is the number of records the case is expected to be billed for: it is not a cap Bright Data keeps to, so the check fails a case that Bright Data serves more records. \"expect\" holds the checks: status, count_min and count_max, fields that must be in every record and not empty, error_code of the first failed row, error_says (text the refusal must hold), and the bounds seconds_under and chars_under. \"slow\": true marks the case that is expected to answer \"running\" first.",
   "pickup_wait_seconds": 30,
   "pickup_max_seconds": 300,
   "cases": [
@@ -58,7 +58,7 @@
       "name": "walmart keyword and domain, limit 2",
       "args": {
         "scraper": "gd_l95fol7l1ru6rlo116/discover_by_keyword",
-        "params": {"keyword": "coca cola 12 pack", "domain": "walmart.com"},
+        "params": {"keyword": "coca cola 12 pack", "domain": "https://www.walmart.com"},
         "limit": 2,
         "fields": ["product_name", "final_price", "url"]
       },
