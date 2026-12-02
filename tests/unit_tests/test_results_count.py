@@ -54,11 +54,52 @@ def test_a_tool_created_the_old_way_still_works_and_is_told(rsps):
     assert "num=" not in sent_url(rsps)
 
 
-def test_a_call_the_old_way_still_works(rsps):
-    result = BrightDataSERP().invoke({"query": "pizza", "results_count": 20})
+def test_a_call_the_old_way_still_works_and_is_told(rsps):
+    with pytest.warns(LangChainDeprecationWarning, match="results_count no longer does") as caught:
+        result = BrightDataSERP().invoke({"query": "pizza", "results_count": 20})
 
     assert result == RESULTS
     assert "num=" not in sent_url(rsps)
+    assert len(caught) == 1
+    # The warning names the line that made the call, not a line inside a library.
+    assert caught[0].filename == __file__
+
+
+def test_a_tool_call_the_old_way_is_told_too(rsps):
+    call = {
+        "name": "brightdata_serp",
+        "args": {"query": "pizza", "results_count": 20},
+        "id": "call_1",
+        "type": "tool_call",
+    }
+
+    with pytest.warns(LangChainDeprecationWarning, match="results_count no longer does"):
+        message = BrightDataSERP().invoke(call)
+
+    assert message.content == RESULTS
+    assert message.status == "success"
+
+
+@pytest.mark.parametrize("value", [0, "", False, "20", -1])
+def test_any_results_count_value_is_told(rsps, value):
+    with pytest.warns(LangChainDeprecationWarning, match="results_count no longer does"):
+        result = BrightDataSERP().invoke({"query": "pizza", "results_count": value})
+
+    assert result == RESULTS
+
+
+def test_a_refused_call_is_not_also_warned():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        reply = BrightDataSERP().invoke({"query": "pizza", "zone": "x", "results_count": 20})
+
+    assert reply.startswith("zone cannot be set in a search call")
+
+
+def test_a_call_with_no_results_count_value_gets_no_warning(rsps):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        BrightDataSERP().invoke({"query": "pizza", "results_count": None})
 
 
 def test_the_wrapper_called_the_old_way_still_works_and_is_told(rsps):
