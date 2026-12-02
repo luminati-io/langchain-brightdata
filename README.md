@@ -114,7 +114,7 @@ results = serp.invoke({
 | `search_engine` | str | `"google"` | Search engine (`google` or `bing`) |
 | `country` | str | `"us"` | Two-letter country code |
 | `language` | str | `"en"` | Two-letter language code |
-| `search_type` | str | `None` | `None` (web), `"isch"` (images), `"shop"`, `"nws"` (news), `"jobs"` |
+| `search_type` | str | `None` | Google only. `None` (web), `"isch"` (images), `"shop"`, `"nws"` (news), `"jobs"` |
 | `device_type` | str | `None` | `None` (desktop), `"mobile"`, `"ios"`, `"android"` |
 | `parse_results` | bool | `False` | Return structured JSON |
 

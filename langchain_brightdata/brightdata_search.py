@@ -63,8 +63,8 @@ class BrightDataSERPInput(BaseModel):
     
     search_type: Optional[str] = Field(
         default=None,
-        description="""Type of search to perform.
-        
+        description="""Type of search to perform. Google only: Bing has no search types.
+
         Options include:
         - None (default): Regular web search
         - "isch": Images search
