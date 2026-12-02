@@ -100,11 +100,10 @@ jobs:
           if-no-files-found: warn
 
   search:
-    name: search eval (observe)
-    # Observe mode: it runs weekly and on demand and shows its result, and it is skipped
-    # when a release calls this workflow, so it cannot stop a release yet. Its threshold is
-    # set only after three full runs; then this line goes and publish.yml waits for it.
-    if: github.event_name != 'workflow_call'
+    name: search eval
+    # It runs weekly, on demand and before every release. publish.yml calls this workflow
+    # and waits for it: a tool fault, or a score under the threshold in
+    # evals/search/cases.json, stops the release.
     runs-on: ubuntu-24.04
     # About 70 searches, one at a time (a Bing search takes close to a minute), then the
     # judge reads every good reply: up to about 120 judge calls, one at a time.
