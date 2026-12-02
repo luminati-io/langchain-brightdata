@@ -1,0 +1,71 @@
+{
+  "meta": {
+    "captured": "2026-11-29",
+    "endpoint": "POST https://api.brightdata.com/request",
+    "note": "Replies from the live API, unchanged. Only x-brd-* headers are kept."
+  },
+  "replies": {
+    "search failed, real status 502": {
+      "status": 200,
+      "headers": {
+        "x-brd-error": "redirect location was rejected",
+        "x-brd-error-code": "captcha",
+        "x-brd-status-code": "502"
+      },
+      "body": ""
+    },
+    "fake API key": {
+      "status": 401,
+      "headers": {},
+      "body": "Invalid token"
+    },
+    "no API key sent": {
+      "status": 401,
+      "headers": {},
+      "body": "User authentication is required"
+    },
+    "request without a url": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"error\":\"Request validation failed\",\"error_code\":\"validation\",\"details\":[{\"message\":\"\\\"url\\\" is required\",\"path\":[\"url\"],\"type\":\"any.required\",\"context\":{\"label\":\"url\",\"key\":\"url\"}}]}"
+    },
+    "url that is not a url": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"error\":\"Request validation failed\",\"error_code\":\"validation\",\"details\":[{\"message\":\"\\\"url\\\" must be a valid uri\",\"path\":[\"url\"],\"type\":\"string.uri\",\"context\":{\"label\":\"url\",\"value\":\"not a url\",\"key\":\"url\"}}]}"
+    },
+    "page that is not a search page": {
+      "status": 200,
+      "headers": {
+        "x-brd-error-code": "wrong_api",
+        "x-brd-error": "This target URL isn't supported with SERP API, use the Web Unlocker product for targeting this URL",
+        "x-brd-status-code": "400"
+      },
+      "body": "This target URL isn't supported with SERP API, use the Web Unlocker product for targeting this URL"
+    },
+    "country code that does not exist": {
+      "status": 200,
+      "headers": {
+        "x-brd-error-code": "gs_invalid_gl",
+        "x-brd-error": "the inputted country value (gl parameter) is not allowed, please enter a valid 2-letter country code",
+        "x-brd-status-code": "400"
+      },
+      "body": "the inputted country value (gl parameter) is not allowed, please enter a valid 2-letter country code"
+    },
+    "format that does not exist": {
+      "status": 400,
+      "headers": {},
+      "body": "{\"error\":\"Request validation failed\",\"error_code\":\"validation\",\"details\":[{\"message\":\"\\\"format\\\" must be one of [json, raw]\",\"path\":[\"format\"],\"type\":\"any.only\",\"context\":{\"valids\":[\"json\",\"raw\"],\"label\":\"format\",\"value\":\"banana\",\"key\":\"format\"}}]}"
+    },
+    "zone of another product": {
+      "status": 200,
+      "headers": {
+        "x-brd-err-code": "client_10090",
+        "x-brd-err-msg": "You are trying to use Scraping Browser zone as regular proxy. A browser should be used to access this zone. See https://docs.brightdata.com/scraping-automation/scraping-browser/introduction for information on how to access your scraping browser zone.",
+        "x-brd-error": "You are trying to use Scraping Browser zone as regular proxy.",
+        "x-brd-status-code": "403"
+      },
+      "body": ""
+    }
+  }
+}

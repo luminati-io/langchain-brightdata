@@ -38,6 +38,9 @@ FETCH_FIELDS = {"markdown": "markdown", "text": "html2text", "html": "page_html"
 FETCH_TIMEOUT = 45
 
 _ZONE_NOT_FOUND = re.compile(r'zone ".*" not found')
+# How much of Bright Data's own text an error message carries. The longest reply seen
+# (a request validation error) is about 250 characters.
+_SAID_LIMIT = 600
 
 
 def warn_results_count(stacklevel: int = 2) -> None:
@@ -57,10 +60,38 @@ def _error_code(response: requests.Response) -> str:
     return headers.get("x-brd-error-code") or headers.get("x-brd-err-code") or ""
 
 
+def _real_status(response: requests.Response) -> int:
+    """The status of the search itself.
+
+    Once a request passes the key and request checks, Bright Data answers HTTP 200 and
+    puts the real status in the x-brd-status-code header (seen live on 2026-11-29 for 400,
+    403 and 502). An outer status that is itself an error always stands.
+    """
+    inner = response.headers.get("x-brd-status-code", "").strip()
+    if response.status_code < 400 and re.fullmatch(r"[1-5][0-9]{2}", inner):
+        return int(inner)
+    return response.status_code
+
+
 def _error_reason(response: requests.Response) -> str:
-    """Bright Data's own sentence about a failed request, or "" when it sent none."""
+    """The text Bright Data sent about a failed request, unchanged, or "" when it sent none.
+
+    x-brd-error is the short sentence and x-brd-err-msg the long one, which usually repeats
+    the short one and adds the fix. A bad key or a bad request has neither header: the
+    reason is the body.
+    """
     headers = response.headers
-    return (headers.get("x-brd-error") or headers.get("x-brd-err-msg") or "")[:200]
+    short = (headers.get("x-brd-error") or "").strip()
+    long = (headers.get("x-brd-err-msg") or "").strip()
+    if short and long and short not in long and long not in short:
+        said = f"{short} | {long}"
+    else:
+        said = max(short, long, key=len)
+    if not said and (_real_status(response) >= 400 or _error_code(response)):
+        said = response.text.strip()
+    if len(said) > _SAID_LIMIT:
+        said = said[:_SAID_LIMIT] + "..."
+    return said
 
 
 def _zone_missing(response: requests.Response) -> bool:
@@ -70,77 +101,82 @@ def _zone_missing(response: requests.Response) -> bool:
     return response.status_code >= 400 and bool(_ZONE_NOT_FOUND.search(response.text))
 
 
-def _error_detail(response: requests.Response) -> str:
-    """What Bright Data said about an empty reply, for an error message."""
+def _reply(response: requests.Response) -> str:
+    """A failed reply as an error message shows it: real status, Bright Data's text, code."""
     reason = _error_reason(response)
-    return f" (Bright Data said: {reason})" if reason else " (empty reply)"
+    code = _error_code(response)
+    said = f"HTTP {_real_status(response)}"
+    if reason:
+        said += f": {reason}"
+    elif not code:
+        said += " with an empty reply"
+    if code:
+        said += f" [{code}]"
+    return said
 
 
 def _search_failed(response: requests.Response) -> bool:
     """A failed search is often HTTP 200 with an empty body and the reason in a header."""
-    if response.status_code >= 400 or not response.text.strip():
+    if _real_status(response) >= 400 or not response.text.strip():
         return True
     return bool(_error_code(response) or _error_reason(response))
-
-
-def _search_can_retry(response: requests.Response) -> bool:
-    """False when the same request would fail the same way: bad key, bad request, rate limit."""
-    code = _error_code(response)
-    if code in _QUERY_BLOCKED_CODES:
-        return True
-    if 400 <= response.status_code < 500 or code.startswith("client_"):
-        return False
-    return code not in _RATE_LIMIT_CODES
 
 
 def _is_rate_limit(response: requests.Response) -> bool:
     code = _error_code(response)
     if code in _QUERY_BLOCKED_CODES:
         return False
-    return response.status_code == 429 or code in _RATE_LIMIT_CODES
+    return _real_status(response) == 429 or code in _RATE_LIMIT_CODES
+
+
+def _search_can_retry(response: requests.Response) -> bool:
+    """False when the same request would get the same answer: a 4xx status or a rate limit.
+
+    The one exception is the 15-second block on a query that just failed: it is sent
+    with status 429, and waiting does fix it.
+    """
+    code = _error_code(response)
+    if code in _QUERY_BLOCKED_CODES:
+        return True
+    if _is_rate_limit(response):
+        return False
+    return not (400 <= _real_status(response) < 500 or code.startswith("client_"))
+
+
+def _final_for_a_new_zone(response: requests.Response) -> bool:
+    """True when a reply from a zone that was just created is an answer, not start-up noise.
+
+    A zone that is starting up answers with odd replies for a couple of minutes, so the
+    wait only ends early on an outer error status or on a reply that carries an error code.
+    """
+    if _search_can_retry(response):
+        return False
+    return response.status_code >= 400 or bool(_error_code(response))
 
 
 def _search_error(response: requests.Response, engine: str, query: str, tries: int) -> str:
-    """What failed, what Bright Data said, and what to do next."""
-    reason = _error_reason(response)
-    code = _error_code(response)
-    status = response.status_code
+    """What failed, the reply Bright Data sent, and a next step.
+
+    The reason is always the text of the reply, unchanged. This function never names a
+    cause itself, so it cannot contradict the API.
+    """
     if len(query) > 100:
         query = query[:100] + "..."
-    if status in (401, 403) and not reason:
-        return (
-            f"Bright Data rejected the API key (HTTP {status}). "
-            "Check the BRIGHT_DATA_API_KEY value."
-        )
-    if reason and code:
-        said = f"{reason} [{code}]"
-    elif reason or code:
-        said = reason or code
-    elif response.text.strip():
-        said = f"HTTP {response.status_code}: {response.text.strip()[:200]}"
-    else:
-        said = f"HTTP {response.status_code} with an empty reply"
     if _is_rate_limit(response):
         next_step = "Send fewer searches per minute, then try again."
-    elif status in (401, 403):
-        next_step = (
-            f"Bright Data refused the request (HTTP {status}). Check the API key and that "
-            "the zone is active in the Bright Data account."
-        )
     elif not _search_can_retry(response):
         next_step = (
-            "The same search will fail the same way. Check the query and the search "
-            "settings, or the Bright Data account."
+            "A retry would send the same request. Check the API key, the zone and the "
+            "search settings against Bright Data's reply."
         )
     else:
         next_step = (
-            f"This is usually temporary. Wait {SEARCH_RETRY_WAIT} seconds before searching "
-            "the same query again, or reword the query."
+            f"You can search again after {SEARCH_RETRY_WAIT} seconds, or reword the query."
         )
-    attempts = "after 2 tries" if tries > 1 else "and was not retried"
+    attempts = f"after {tries} tries" if tries > 1 else "and was not retried"
     return (
         f'{engine.capitalize()} search for "{query}" failed {attempts} '
-        f"(Bright Data said: {said}). {next_step}"
+        f"(Bright Data replied: {_reply(response)}). {next_step}"
     )
 
 
@@ -320,20 +356,23 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             deadline = time.monotonic() + ZONE_READY_TIMEOUT
             # The loop always ends: it stops at the first real reply, at a failure that
             # waiting cannot fix (bad key, rate limit), or at the deadline.
+            sent = 1
             while True:
                 response = self._send_search(request_params)
+                sent += 1
                 missing = _zone_missing(response)
                 # A zone that is still warming up can also answer 200 with an empty body,
                 # or with the 15-second block on the query that just failed.
                 if not missing and not _search_failed(response):
                     return response.text
-                if not missing and not _search_can_retry(response):
-                    raise ValueError(_search_error(response, search_engine, asked, 1))
+                if not missing and _final_for_a_new_zone(response):
+                    raise ValueError(_search_error(response, search_engine, asked, sent))
                 if time.monotonic() >= deadline:
-                    detail = "" if missing else _error_detail(response)
                     raise ValueError(
-                        f'Bright Data search zone "{zone}" was created but is not ready yet'
-                        f"{detail}. Try the search again in a minute."
+                        f'The search zone "{zone}" did not return results within '
+                        f"{ZONE_READY_TIMEOUT} seconds of the request to create it "
+                        f"(Bright Data replied: {_reply(response)}). "
+                        "Try the search again in a minute."
                     )
                 time.sleep(ZONE_READY_POLL)
 
@@ -386,11 +425,18 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             # Bright Data goes on creating the zone after the client gives up.
             return
         if response.status_code not in (200, 201):
+            reply = response.text.strip()
+            if len(reply) > _SAID_LIMIT:
+                reply = reply[:_SAID_LIMIT] + "..."
+            said = f"HTTP {response.status_code}" + (
+                f": {reply}" if reply else " with an empty reply"
+            )
             raise ValueError(
-                f'Bright Data search zone "{zone}" does not exist and could not be created '
-                f"(HTTP {response.status_code}: {response.text[:200]}). Create a SERP API zone "
-                f'named "{zone}" at https://brightdata.com/cp/zones, or use an API key with the '
-                "Admin or Ops role."
+                f'Bright Data did not find the search zone "{zone}", and creating it failed '
+                f"(Bright Data replied: {said}). Check the zone at "
+                f'https://brightdata.com/cp/zones: if it is missing, create a SERP API zone '
+                f'named "{zone}" there. Creating zones through the API is limited to keys '
+                "with the Admin or Ops role."
             )
 
 

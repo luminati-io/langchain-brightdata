@@ -8,9 +8,17 @@ FAILURES is the answer key: every reply below was sent by the real API on
 2026-11-26, or is listed in Bright Data's error catalog
 (https://docs.brightdata.com/scraping-automation/serp-api/debugging).
 The clean replies further down are the controls: they must pass through untouched.
+
+Two rules hold for every error message (see the tests at the end of this file):
+the reason is Bright Data's own text, unchanged, wherever the API put it (a header
+or the body), and the message never names a cause itself. Once a request passes
+the key check, the API answers HTTP 200 and puts the real status in the
+x-brd-status-code header; SEEN_LIVE holds replies captured on 2026-11-29.
+The other replies in this file are built from Bright Data's documented texts.
 """
 
 import json
+from pathlib import Path
 
 import pytest
 import requests
@@ -59,9 +67,22 @@ FAILURES = {
         "headers": {"x-brd-err-msg": "reject element found"},
     },
     "challenge page (catalog)": {
-        "status": 502,
+        "status": 200,
         "body": "",
-        "headers": {"x-brd-error": "challenge page detected", "x-brd-error-code": "verifying"},
+        "headers": {
+            "x-brd-status-code": "502",
+            "x-brd-error": "challenge page detected",
+            "x-brd-error-code": "verifying",
+        },
+    },
+    "captcha, real status 502 (live 2026-11-29)": {
+        "status": 200,
+        "body": "",
+        "headers": {
+            "x-brd-status-code": "502",
+            "x-brd-error": "redirect location was rejected",
+            "x-brd-error-code": "captcha",
+        },
     },
     "empty reply with no reason": {"status": 200, "body": "", "headers": {}},
     "server error": {"status": 500, "body": "Internal Server Error", "headers": {}},
@@ -69,7 +90,7 @@ FAILURES = {
 
 # name -> (a failed search that would fail the same way again, the next step it must name)
 NO_RETRY = {
-    "bad key": ({"status": 401, "body": "Invalid token", "headers": {}}, "API key"),
+    "bad key": ({"status": 401, "body": "Invalid token", "headers": {}}, "Invalid token"),
     "throttled": (
         {
             "status": 429,
@@ -86,8 +107,8 @@ NO_RETRY = {
             "status": 429,
             "body": "",
             "headers": {
-                "x-brd-error": "Your account exceeded the allowed rate limits.",
-                "x-brd-error-code": "client_10110",
+                "x-brd-err-msg": "Your account exceeded the allowed rate limits.",
+                "x-brd-err-code": "client_10110",
             },
         },
         "fewer searches",
@@ -126,7 +147,7 @@ def test_a_failed_search_is_retried_once_then_raised_with_the_reason(rsps, waits
     assert 'Google search for "pizza" failed after 2 tries' in message
     reason = reply["headers"].get("x-brd-error") or reply["headers"].get("x-brd-err-msg")
     assert (reason or f"HTTP {reply['status']}") in message
-    assert "Wait 15 seconds" in message and "reword" in message
+    assert "search again after 15 seconds" in message and "reword" in message
     assert len(rsps.calls) == 2
     assert waits == [15]
 
@@ -211,7 +232,7 @@ def test_the_agent_sees_the_error_as_text_not_as_a_result(rsps, waits):
 
     assert shown.startswith('Google search for "pizza" failed after 2 tries')
     assert "redirect location was rejected" in shown
-    assert "Wait 15 seconds" in shown
+    assert "search again after 15 seconds" in shown
 
 
 def test_the_tool_offers_only_google_and_bing_to_the_model():
@@ -298,8 +319,8 @@ def test_a_new_zone_keeps_waiting_through_the_15_second_block(rsps, waits):
             "fewer searches",
         ),
         ({"status": 429, "body": "", "headers": {"x-brd-err-code": "sr_rate_limit"}}, "fewer"),
-        ({"status": 400, "body": "Invalid url", "headers": {}}, "will fail the same way"),
-        ({"status": 404, "body": "Not found", "headers": {}}, "will fail the same way"),
+        ({"status": 400, "body": "Invalid url", "headers": {}}, "A retry would send the same"),
+        ({"status": 404, "body": "Not found", "headers": {}}, "A retry would send the same"),
     ],
 )
 def test_rate_limits_and_bad_requests_are_not_retried(rsps, waits, reply, next_step):
@@ -328,22 +349,231 @@ def test_the_15_second_block_is_retried_even_when_sent_as_http_429(rsps, waits, 
     assert waits == [15]
 
 
-def test_a_403_shows_the_reason_bright_data_gave(rsps, waits):
+# name -> a reply the real API sent on 2026-11-29, unchanged (tests/fixtures/serp-errors.json)
+SEEN_LIVE = json.loads(
+    (Path(__file__).resolve().parent.parent / "fixtures" / "serp-errors.json").read_text("utf-8")
+)["replies"]
+# The one captured reply that is worth another try: its real status is 502.
+RETRIED = "search failed, real status 502"
+
+
+def own_words(reply):
+    """The text of a reply, exactly as the API sent it: the longest header, else the body."""
+    headers = reply["headers"]
+    return headers.get("x-brd-err-msg") or headers.get("x-brd-error") or reply["body"]
+
+
+# The only sentences the package adds after the reply. Neither names a cause.
+SAME_REQUEST = (
+    "A retry would send the same request. Check the API key, the zone and the search "
+    "settings against Bright Data's reply."
+)
+SEARCH_AGAIN = "You can search again after 15 seconds, or reword the query."
+FEWER = "Send fewer searches per minute, then try again."
+
+# Sentences that name a cause. The API's own text says what went wrong; ours must not.
+OUR_GUESSES = ("rejected the API key", "usually temporary", "will fail the same way")
+
+
+def test_the_captured_replies_are_the_ones_expected():
+    assert len(SEEN_LIVE) == 9
+    assert all(own_words(reply) for reply in SEEN_LIVE.values())
+
+
+@pytest.mark.parametrize("name", SEEN_LIVE)
+def test_the_message_carries_the_reply_unchanged(rsps, waits, name):
+    reply = SEEN_LIVE[name]
+    rsps.add(responses.POST, REQUEST_URL, **reply)
+    if name == RETRIED:
+        rsps.add(responses.POST, REQUEST_URL, **reply)
+
+    with pytest.raises(ValueError) as error:
+        search()
+
+    status = reply["headers"].get("x-brd-status-code", reply["status"])
+    code = reply["headers"].get("x-brd-error-code") or reply["headers"].get("x-brd-err-code")
+    said = f"HTTP {status}: {own_words(reply)}" + (f" [{code}]" if code else "")
+    # The whole message is pinned: the reply unchanged, and no sentence of ours but these.
+    if name == RETRIED:
+        ours = ("failed after 2 tries", SEARCH_AGAIN)
+    else:
+        ours = ("failed and was not retried", SAME_REQUEST)
+    assert str(error.value) == (
+        f'Google search for "pizza" {ours[0]} (Bright Data replied: {said}). {ours[1]}'
+    )
+
+
+@pytest.mark.parametrize("name", [name for name in SEEN_LIVE if name != RETRIED])
+def test_a_real_4xx_answer_is_final(rsps, waits, name):
+    rsps.add(responses.POST, REQUEST_URL, **SEEN_LIVE[name])
+
+    with pytest.raises(ValueError, match="was not retried"):
+        search()
+
+    assert len(rsps.calls) == 1
+    assert waits == []
+
+
+def test_an_outer_error_status_stands_whatever_the_header_says(rsps, waits):
     rsps.add(
         responses.POST,
         REQUEST_URL,
-        status=403,
-        body="",
-        headers={"x-brd-error": "Zone is suspended", "x-brd-error-code": "client_10030"},
+        status=401,
+        body="Invalid token",
+        headers={"x-brd-status-code": "200"},
     )
+
+    with pytest.raises(ValueError, match="HTTP 401: Invalid token"):
+        search()
+
+
+@pytest.mark.parametrize("name", [*FAILURES, *NO_RETRY])
+def test_no_error_message_names_a_cause_itself(rsps, waits, name):
+    reply = FAILURES[name] if name in FAILURES else NO_RETRY[name][0]
+    rsps.add(responses.POST, REQUEST_URL, **reply)
+    if name in FAILURES:
+        rsps.add(responses.POST, REQUEST_URL, **reply)
 
     with pytest.raises(ValueError) as error:
         search()
 
     message = str(error.value)
-    assert "Zone is suspended [client_10030]" in message
-    assert "rejected the API key" not in message
+    assert not any(guess in message for guess in OUR_GUESSES)
+    # After the reply in brackets comes exactly one of the three next steps.
+    assert message.rsplit("). ", 1)[1] in (SAME_REQUEST, SEARCH_AGAIN, FEWER)
+
+
+def test_the_real_status_decides_the_retry_not_the_outer_200(rsps, waits):
+    # The outer status is 200 for both. Only the real 502 is worth another try.
+    rsps.add(responses.POST, REQUEST_URL, **FAILURES["captcha, real status 502 (live 2026-11-29)"])
+    rsps.add(responses.POST, REQUEST_URL, body=RESULTS, status=200)
+
+    assert search() == RESULTS
+    assert waits == [15]
+
+
+def test_a_rate_limit_sent_as_a_real_status_429_is_not_retried(rsps, waits):
+    rsps.add(responses.POST, REQUEST_URL, status=200, body="", headers={"x-brd-status-code": "429"})
+
+    with pytest.raises(ValueError, match="fewer searches"):
+        search()
+
     assert len(rsps.calls) == 1
+
+
+def test_an_error_page_with_a_real_4xx_status_is_not_returned_as_results(rsps, waits):
+    rsps.add(
+        responses.POST,
+        REQUEST_URL,
+        status=200,
+        body="<html>Not Found</html>",
+        headers={"x-brd-status-code": "404"},
+    )
+
+    with pytest.raises(ValueError, match="HTTP 404: <html>Not Found</html>"):
+        search()
+
+
+def test_two_different_reasons_are_both_shown(rsps, waits):
+    rsps.add(
+        responses.POST,
+        REQUEST_URL,
+        status=200,
+        body="",
+        headers={
+            "x-brd-status-code": "407",
+            "x-brd-error": "Authentication failed",
+            "x-brd-err-msg": "You are not allowed to access our API via this IP.",
+            "x-brd-err-code": "client_10030",
+        },
+    )
+
+    with pytest.raises(ValueError) as error:
+        search()
+
+    assert (
+        "HTTP 407: Authentication failed | You are not allowed to access our API via this IP."
+        " [client_10030]" in str(error.value)
+    )
+
+
+@pytest.mark.parametrize(
+    "short, long",
+    [("Zone not found: serp", "Zone not found"), ("Zone not found", "Zone not found: serp")],
+)
+def test_a_reason_sent_twice_is_shown_once(rsps, waits, short, long):
+    rsps.add(
+        responses.POST,
+        REQUEST_URL,
+        status=200,
+        body="",
+        headers={"x-brd-status-code": "403", "x-brd-error": short, "x-brd-err-msg": long},
+    )
+
+    with pytest.raises(ValueError) as error:
+        search()
+
+    assert "(Bright Data replied: HTTP 403: Zone not found: serp)" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "reply, said",
+    [
+        ({"status": 401, "body": "", "headers": {}}, "HTTP 401 with an empty reply"),
+        ({"status": 403, "body": "", "headers": {}}, "HTTP 403 with an empty reply"),
+        (
+            {"status": 200, "body": "", "headers": {"x-brd-status-code": "403"}},
+            "HTTP 403 with an empty reply",
+        ),
+        (
+            {"status": 200, "body": "Quota used up", "headers": {"x-brd-error-code": "new_code"}},
+            "HTTP 200: Quota used up [new_code]",
+        ),
+    ],
+)
+def test_a_reply_with_no_reason_is_reported_as_it_is(rsps, waits, reply, said):
+    rsps.add(responses.POST, REQUEST_URL, **reply)
+    rsps.add(responses.POST, REQUEST_URL, **reply)
+    rsps.assert_all_requests_are_fired = False
+
+    with pytest.raises(ValueError) as error:
+        search()
+
+    message = str(error.value)
+    assert f"(Bright Data replied: {said})" in message
+    assert message.rsplit("). ", 1)[1] in (SAME_REQUEST, SEARCH_AGAIN)
+
+
+@pytest.mark.parametrize("header", ["\u00b2", "4000", "40", "abc", "", "000", "999", "600"])
+def test_a_status_header_that_is_not_a_status_is_ignored(rsps, waits, header):
+    rsps.add(
+        responses.POST,
+        REQUEST_URL,
+        body=RESULTS,
+        status=200,
+        headers={"x-brd-status-code": header},
+    )
+
+    assert search() == RESULTS
+
+
+def test_the_captured_replies_hold_no_key_and_no_customer_id():
+    import re
+
+    text = (Path(__file__).resolve().parent.parent / "fixtures" / "serp-errors.json").read_text(
+        "utf-8"
+    )
+    assert not re.search(r"hl_[0-9a-f]{8}|Bearer|brd-customer|password", text)
+
+
+def test_a_very_long_reason_is_cut_and_marked(rsps, waits):
+    rsps.add(responses.POST, REQUEST_URL, status=400, body="x" * 5000)
+
+    with pytest.raises(ValueError) as error:
+        search()
+
+    assert "x" * 600 + "..." in str(error.value)
+    assert len(str(error.value)) < 1000
 
 
 def test_when_the_second_try_gets_no_reply_the_first_reason_is_kept(rsps, waits):
