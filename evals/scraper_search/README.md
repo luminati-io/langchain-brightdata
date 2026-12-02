@@ -1,6 +1,6 @@
 # Scraper search eval
 
-This eval measures how well `BrightDataFindScrapers` finds the right scraper for a short query. It grades the ranking only (`langchain_brightdata/_scraper_search.py`), on a pinned copy of the catalogue. It is offline, uses no model and no API key, and gives the same answer every run.
+This eval measures how well `BrightDataSearchScrapers` finds the right scraper for a short query. It grades the ranking only (`langchain_brightdata/_scraper_search.py`), on a pinned copy of the catalogue. It is offline, uses no model and no API key, and gives the same answer every run.
 
 ## What it measures
 

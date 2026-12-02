@@ -1,4 +1,4 @@
-"""Grades the scraper search of BrightDataFindScrapers. Offline, no model, no clock.
+"""Grades the scraper search of BrightDataSearchScrapers. Offline, no model, no clock.
 
     python -m evals.scraper_search.grade
     python -m evals.scraper_search.grade --ranker baseline --split hidden
