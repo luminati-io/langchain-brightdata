@@ -13,6 +13,8 @@ On GitHub, create the `pypi` environment in the repository settings (Settings, E
 
 Without it, GitHub would create the environment on first use with no protection. The guard reads the environment on every release and refuses when it is missing, has no required reviewer, lets administrators bypass, or lets any branch or tag deploy. It cannot set these for you, and it does not check who the reviewer is, self-review or the `v*` rule.
 
+On GitHub, add two repository secrets (Settings, Secrets and variables, Actions): `BRIGHTDATA_TEST_API_KEY`, a Bright Data API key of a test account, and `ANTHROPIC_API_KEY`, for the content judge. The evals read pages with the first and judge them with the second, before every release and once a week. Without either one the evals job says "not checked" and the release stops.
+
 On PyPI, as a project Owner ("Your projects", "Manage", "Publishing"): add a trusted publisher for `luminati-io/langchain-brightdata`, workflow `publish.yml`, environment `pypi`, then remove the publisher whose environment is Any. An Any publisher lets a tag from a branch with an edited `publish.yml` upload without the approval step. This is safe to do before rc1, because the publish job already uses the `pypi` environment.
 
 ## Optional: let specific testers try a branch first
@@ -34,7 +36,7 @@ Every release goes out as a release candidate (rc) first. pip installs an rc onl
    git tag vX.Y.Zrc1 <sha>
    git push origin vX.Y.Zrc1
    ```
-3. In the Actions tab, open the "Publish to PyPI" run. When tests, guard and build have passed, approve the `pypi` environment (Review deployments).
+3. In the Actions tab, open the "Publish to PyPI" run. When tests, guard, build and evals have passed, approve the `pypi` environment (Review deployments).
 4. In a clean virtual environment, install the rc and check it:
    ```sh
    pip install langchain-brightdata==X.Y.Zrc1
@@ -91,6 +93,7 @@ Network or JSON errors: re-run all jobs later.
 |---|---|---|
 | tests | lint, tests or `--pr` guard from `ci.yml`, on the tagged commit | A flaky failure only needs "Re-run all jobs". Otherwise fix it on a PR, then release the next unused version. |
 | guard | a release check | Read the message, see the table above. |
+| evals | the live eval in `evals.yml`. Its summary says which: "fail" means the tool did something Bright Data's replies do not allow, or a case is below the bar (most of its runs did not pass, and it is not on the known fails list in `evals/web_fetch/cases.json`); "not checked" means a key is missing, Bright Data delivered too few pages, or the content judge left a case open | "fail" with the tool at fault: fix it on a PR, then release the next unused version. "fail" with a case below the bar: read the summary; "Re-run all jobs" if Bright Data or the page had a bad hour, and add the case to the known fails list on a PR only when the fail is there to stay. "not checked": check the secrets, then "Re-run all jobs". |
 | build | `dist/` did not hold exactly the wheel and sdist for the tag, or the wheel did not install and import | Fix it on a PR, then release the next unused version. |
 | publish | the approval was rejected, or the upload failed: usually trusted publishing (OIDC) or the `pypi` environment | Check the PyPI trusted publisher from the one-time setup, then re-run all jobs. |
 

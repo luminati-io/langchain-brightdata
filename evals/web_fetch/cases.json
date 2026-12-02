@@ -1,0 +1,36 @@
+{
+  "tool": "BrightDataWebFetch",
+  "formats": ["markdown", "text", "html"],
+  "page_modes": ["invoke", "invoke", "invoke", "ainvoke", "created"],
+  "threshold": 0.93,
+  "known_fails": {
+    "js.markdown": "The Fetch API does not run JavaScript, so the quotes are not in its markdown.",
+    "js.text": "The Fetch API does not run JavaScript, so the quotes are not in its text.",
+    "pdf": "The Fetch API returns a PDF's bytes as text."
+  },
+  "pages": [
+    {"id": "plain", "url": "https://example.com", "must_contain": "documentation examples"},
+    {"id": "article", "url": "https://en.wikipedia.org/wiki/Python_(programming_language)", "must_contain": "Guido van Rossum"},
+    {"id": "docs", "url": "https://docs.python.org/3/library/json.html", "must_contain": "JSON encoder and decoder"},
+    {"id": "shop", "url": "https://books.toscrape.com/", "must_contain": "A Light in the Attic"},
+    {"id": "js", "url": "https://quotes.toscrape.com/js/", "must_contain": "Albert Einstein", "note": "The quotes are drawn by JavaScript, which the Fetch API does not run. In HTML they are still in the page source."},
+    {"id": "news", "url": "https://news.ycombinator.com/", "must_contain": "Hacker News"},
+    {"id": "german", "url": "https://de.wikipedia.org/wiki/Berlin", "must_contain": "Hauptstadt"},
+    {"id": "hebrew", "url": "https://he.wikipedia.org/wiki/%D7%99%D7%A8%D7%95%D7%A9%D7%9C%D7%99%D7%9D", "must_contain": "ירושלים"},
+    {"id": "long", "url": "https://en.wikipedia.org/wiki/List_of_HTTP_status_codes", "must_contain": "418 I'm a teapot"},
+    {"id": "redirect", "url": "http://github.com/python/cpython", "must_contain": "cpython"},
+    {"id": "code", "url": "https://docs.python.org/3/tutorial/controlflow.html", "must_contain": "def fib"}
+  ],
+  "others": [
+    {"id": "file_url", "expect": "error", "input": {"url": "file:///etc/hosts"}},
+    {"id": "bad_key", "expect": "error", "input": {"url": "https://example.com"}, "key": "wrong-key"},
+    {"id": "no_key", "expect": "error", "input": {"url": "https://example.com"}, "key": null, "raises": "BRIGHT_DATA_API_KEY"},
+    {"id": "bad_format", "expect": "error", "input": {"url": "https://example.com", "format": "json"}, "raises": "markdown"},
+    {"id": "dead_domain", "expect": "error", "input": {"url": "https://this-domain-does-not-exist-qa-12345.com"}},
+    {"id": "missing_page", "expect": "error", "input": {"url": "https://example.com/no-such-page-qa"}},
+    {"id": "not_a_url", "expect": "error", "input": {"url": "hello world"}},
+    {"id": "no_scheme", "expect": "either", "input": {"url": "example.com"}},
+    {"id": "pdf", "expect": "either", "input": {"url": "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"}, "note": "The Fetch API returns a PDF's bytes as text."},
+    {"id": "slow", "expect": "either", "input": {"url": "https://httpbin.org/status/204"}, "note": "On 2026-11-30 this page was still being read when the 120 second limit passed."}
+  ]
+}

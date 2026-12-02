@@ -1,0 +1,10 @@
+{
+  "name": "web-fetch-eval",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What the BrightDataWebFetch eval needs besides Python: the claude CLI (the content judge) and Playwright (the browser reference). Install with npm ci.",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.333",
+    "playwright": "1.60.0"
+  }
+}

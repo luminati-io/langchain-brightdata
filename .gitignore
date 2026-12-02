@@ -8,3 +8,4 @@ __pycache__/
 .benchmarks/
 .venv/
 *.egg-info/
+node_modules/
