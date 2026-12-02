@@ -26,6 +26,7 @@
 - **Search** - Query search engines with geo-targeting and language customization
 - **Fetch** - Read any web page, including bot-protected ones
 - **Scrape** - Extract structured data from Amazon, LinkedIn, and 100+ domains
+- **Find scrapers** - Look up the ready-made scraper for a site and the inputs it needs
 
 ---
 
@@ -163,6 +164,27 @@ Bright Data answers "still working" only after about a minute, so a limit under 
 | `format` | str | `"markdown"` | `"markdown"`, `"text"` (plain text) or `"html"` (page source) |
 
 `BrightDataUnlocker` was removed. Use `BrightDataWebFetch` instead.
+
+---
+
+### BrightDataFindScrapers
+
+Find the ready-made Bright Data scraper for a site, and the inputs it needs. It only finds scrapers. It does not run them. It reads Bright Data's public scraper catalogue, so it needs no API key and sends none.
+
+```python
+from langchain_brightdata import BrightDataFindScrapers
+
+find = BrightDataFindScrapers()
+found = find.invoke({"query": "amazon products", "limit": 1})
+```
+
+Use 1 to 3 simple keywords: a site name and a data type. The answer is one JSON string, best match first (shortened here to one of the five methods):
+
+```json
+{"query": "amazon products", "results": [{"id": "gd_l7q7dkf244hwjntr0", "name": "Amazon products", "site": "amazon.com", "methods": [{"method": "collect_by_url", "required": ["url"], "optional": 5}]}], "unmatched_words": []}
+```
+
+Each method lists its required inputs by name and counts the optional ones. `unmatched_words` holds the query words that no scraper mentions. A `note` is added when there is no match, or when a scraper's inputs could not be loaded (`required` is then `null`). `limit` is 1 to 10, default 5. The catalogue is downloaded on the first search and kept in memory for 24 hours.
 
 ---
 

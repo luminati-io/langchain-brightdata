@@ -10,6 +10,7 @@ from typing import Any, Dict, Tuple, Type
 from langchain_tests.unit_tests import ToolsUnitTests
 
 from langchain_brightdata import (
+    BrightDataFindScrapers,
     BrightDataSERP,
     BrightDataSERPAPIWrapper,
     BrightDataWebFetch,
@@ -79,3 +80,14 @@ class TestBrightDataWebScraperAPIStandard(ToolsUnitTests):
             {},
             {"api_wrapper": BrightDataWebScraperAPIWrapper(bright_data_api_key=ENV_KEY)},
         )
+
+
+class TestBrightDataFindScrapersStandard(ToolsUnitTests):
+    # No API key: the tool reads public files, so there is nothing to take from the environment.
+    @property
+    def tool_constructor(self) -> Type[BrightDataFindScrapers]:
+        return BrightDataFindScrapers
+
+    @property
+    def tool_invoke_params_example(self) -> Dict[str, Any]:
+        return {"query": "amazon reviews"}
