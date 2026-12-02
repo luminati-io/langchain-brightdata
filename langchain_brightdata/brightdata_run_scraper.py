@@ -45,9 +45,6 @@ _ENDED = ("failed", "canceled", "cancelled")
 # What Bright Data says to a discover method the scraper does not have (seen 2026-12-02):
 # "Incorrect discovery collector id Available types: best_sellers_url, category_url".
 _AVAILABLE_TYPES = re.compile(r"Available types:\s*(.+)")
-# A value of the one record that is longer than the whole reply may be is shortened to
-# this many characters at least.
-_SHORTEST_VALUE = 20
 # How many field names a note lists.
 _FIELD_NAMES_LIMIT = 150
 _ECHO_LIMIT = 80
@@ -217,27 +214,6 @@ def _dump(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
 
 
-def _longest_text(value: Any) -> int:
-    if isinstance(value, str):
-        return len(value)
-    if isinstance(value, dict):
-        return max([_longest_text(item) for item in value.values()] or [0])
-    if isinstance(value, list):
-        return max([_longest_text(item) for item in value] or [0])
-    return 0
-
-
-def _shorten(value: Any, cap: int) -> Any:
-    """A copy of `value` with every text longer than `cap` cut to `cap` characters."""
-    if isinstance(value, str):
-        return value if len(value) <= cap else value[:cap] + "..."
-    if isinstance(value, dict):
-        return {key: _shorten(item, cap) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_shorten(item, cap) for item in value]
-    return value
-
-
 class BrightDataRunScraperInput(BaseModel):
     """Input for BrightDataRunScraper."""
 
@@ -309,7 +285,7 @@ class BrightDataRunScraper(BaseTool):
 
         .. code-block:: python
 
-            tool = BrightDataRunScraper(default_limit=5, max_limit=50, max_output_chars=20_000)
+            tool = BrightDataRunScraper(default_limit=5, max_limit=50)
     """
 
     name: str = "brightdata_run_scraper"
@@ -331,10 +307,6 @@ class BrightDataRunScraper(BaseTool):
 
     max_limit: int = Field(default=1000, ge=1)
     """The highest limit a caller may ask for. A higher one is refused before any request."""
-
-    max_output_chars: Optional[int] = Field(default=50_000, ge=1)
-    """The longest reply, in characters. Whole records are dropped from the end to fit,
-    and the reply says how many. None never cuts."""
 
     wait_seconds: float = Field(default=120, ge=0, allow_inf_nan=False)
     """How long one call waits for a slow job before it answers ``running``, in seconds.
@@ -654,71 +626,18 @@ class BrightDataRunScraper(BaseTool):
         records: Optional[List[Dict[str, Any]]] = None,
         errors: Optional[List[Dict[str, Any]]] = None,
     ) -> str:
-        """The reply as one compact JSON string, no longer than max_output_chars."""
+        """The reply as one compact JSON string, with every record whole."""
         records = records or []
-
-        def build(kept: List[Dict[str, Any]], more: Optional[str] = None) -> str:
-            output: Dict[str, Any] = {}
-            if about:
-                output["scraper"] = about
-            output["status"] = status
-            if job_id:
-                output["job_id"] = job_id
-            said = notes + ([more] if more else [])
-            if said:
-                output["note"] = " ".join(said)
-            output["count"] = len(kept)
-            output["records"] = kept
-            if errors:
-                output["errors"] = errors
-            return _dump(output)
-
-        most = self.max_output_chars
-        text = build(records)
-        # A reply with no records has nothing to drop. Its job id, note and errors stay whole.
-        if most is None or len(text) <= most or not records:
-            return text
-
-        def dropped(kept: int) -> str:
-            return (
-                f"Dropped the last {len(records) - kept} of {len(records)} records to keep "
-                f"the reply under {most} characters. Use fields or a lower limit to get "
-                "them."
-            )
-
-        # Whole records go, from the end, until the reply fits. The sizes say how many can
-        # stay; the loop after it settles the few characters the estimate can be off by.
-        sizes = [len(_dump(record)) + 1 for record in records]
-        room = most - len(build([], dropped(0)))
-        kept = 0
-        while kept < len(records) and sizes[kept] <= room:
-            room -= sizes[kept]
-            kept += 1
-        while kept > 0 and len(build(records[:kept], dropped(kept))) > most:
-            kept -= 1
-        if kept > 0:
-            return build(records[:kept], dropped(kept))
-
-        # Not even the first record fits. It is returned alone, with its longest texts cut.
-        first = records[0]
-
-        def shortened(cap: int, still_long: bool = False) -> str:
-            rest = len(records) - 1
-            return build(
-                [_shorten(first, cap)],
-                f"The first record alone is longer than {most} characters, so its longest "
-                'text values were cut (they end with "...").'
-                + (" It is still longer than that." if still_long else "")
-                + (f" The other {rest} records were dropped." if rest else "")
-                + " Use fields to get whole values.",
-            )
-
-        low, high = _SHORTEST_VALUE, max(_longest_text(first), _SHORTEST_VALUE)
-        while low < high:
-            middle = (low + high + 1) // 2
-            if len(shortened(middle)) <= most:
-                low = middle
-            else:
-                high = middle - 1
-        # A record of many short values can stay too long. It is not cut inside.
-        return shortened(low, still_long=len(shortened(low)) > most)
+        output: Dict[str, Any] = {}
+        if about:
+            output["scraper"] = about
+        output["status"] = status
+        if job_id:
+            output["job_id"] = job_id
+        if notes:
+            output["note"] = " ".join(notes)
+        output["count"] = len(records)
+        output["records"] = records
+        if errors:
+            output["errors"] = errors
+        return _dump(output)

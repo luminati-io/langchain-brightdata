@@ -239,7 +239,7 @@ Bright Data bills the Web Scraper API per record. So the request that starts a r
 | `fields` | list of str | all | Keep only these fields of each record |
 | `job_id` | str | none | Pick up a job that was still running. `scraper` and `params` are not needed |
 
-Set these when creating the tool: `default_limit` (10), `max_limit` (1000, a higher `limit` is refused), `max_output_chars` (50,000, `None` never cuts) and `wait_seconds` (120, how long one call waits for a slow job; 0 answers `running` at once). An answer over `max_output_chars` loses whole records from the end, and its `note` says how many.
+Set these when creating the tool: `default_limit` (10), `max_limit` (1000, a higher `limit` is refused) and `wait_seconds` (120, how long one call waits for a slow job; 0 answers `running` at once). Every record comes back whole: the answer is never cut to a length, so use `limit` and `fields` to keep it small.
 
 ---
 

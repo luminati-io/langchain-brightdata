@@ -668,106 +668,20 @@ def test_a_search_result_can_be_passed_on_as_it_is(rsps):
 # The length of the reply.
 
 
-def test_a_long_reply_is_cut_at_whole_records(rsps):
-    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
-    whole = json.loads(SAID["job ready"]["body"])
-    sizes = [len(json.dumps(record, ensure_ascii=False, separators=(",", ":"))) for record in whole]
-    most = sizes[0] + sizes[1] + 1000
-    assert sum(sizes) > most
-
-    text = BrightDataRunScraper(max_output_chars=most).invoke({"job_id": JOB})
-
-    assert len(text) <= most
-    reply = json.loads(text)
-    assert reply["status"] == "done"
-    assert reply["count"] == 2
-    # The records that stay are whole.
-    assert reply["records"] == whole[:2]
-    assert reply["note"] == (
-        f"Dropped the last 1 of 3 records to keep the reply under {most} characters. "
-        "Use fields or a lower limit to get them."
-    )
-
-
-def test_a_reply_under_the_limit_is_not_cut(rsps):
-    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
-
-    reply = run(job_id=JOB)
-
-    assert reply["count"] == 3 and "note" not in reply
-
-
-def test_max_output_chars_none_never_cuts(rsps):
+def test_every_record_comes_back_whole_however_long_the_reply(rsps):
     many = json.loads(SAID["job ready"]["body"]) * 40
     rsps.add(responses.GET, SNAPSHOT, json=many, status=200)
 
-    text = BrightDataRunScraper(max_output_chars=None).invoke({"job_id": JOB, "limit": 1000})
+    text = BrightDataRunScraper().invoke({"job_id": JOB, "limit": 1000})
 
     assert len(text) > 500_000
-    assert json.loads(text)["count"] == 120
-
-
-def test_many_records_are_cut_to_the_default_50_000_characters(rsps):
-    many = json.loads(SAID["job ready"]["body"]) * 40
-    rsps.add(responses.GET, SNAPSHOT, json=many, status=200)
-
-    text = BrightDataRunScraper().invoke({"job_id": JOB, "limit": 100})
-
-    assert 40_000 < len(text) <= 50_000
     reply = json.loads(text)
-    assert reply["records"] == many[: reply["count"]]
-    assert f"Dropped the last {100 - reply['count']} of 100 records" in reply["note"]
-    assert "Returned 100 records, the limit." in reply["note"]
+    assert reply["count"] == 120 and reply["records"] == many
+    assert "note" not in reply
 
 
-def test_one_record_that_is_too_long_comes_back_with_its_longest_texts_cut(rsps):
-    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
-    whole = json.loads(SAID["job ready"]["body"])[0]
-
-    text = BrightDataRunScraper(max_output_chars=5000).invoke({"job_id": JOB})
-
-    assert 4500 < len(text) <= 5000
-    reply = json.loads(text)
-    assert reply["count"] == 1
-    (record,) = reply["records"]
-    # Every field is still there, and short values are untouched.
-    assert list(record) == list(whole)
-    assert record["asin"] == whole["asin"] and record["final_price"] == whole["final_price"]
-    assert record["title"].endswith("...") and whole["title"].startswith(record["title"][:-3])
-    assert reply["note"] == (
-        "The first record alone is longer than 5000 characters, so its longest text values "
-        'were cut (they end with "..."). The other 2 records were dropped. Use fields to get '
-        "whole values."
-    )
-
-
-def test_a_record_of_many_short_values_is_never_cut_inside(rsps):
-    # About 100 fields: with every text cut to 20 characters it is still over 3,000.
-    serve(rsps, SAID["job ready"], responses.GET, SNAPSHOT)
-    whole = json.loads(SAID["job ready"]["body"])[0]
-
-    reply = run(BrightDataRunScraper(max_output_chars=3000), job_id=JOB, limit=1)
-
-    assert list(reply["records"][0]) == list(whole)
-    assert reply["note"] == (
-        "Returned 1 records, the limit. The job holds 3: call again with this job_id and a "
-        "higher limit to get more. The first record alone is longer than 3000 characters, so "
-        'its longest text values were cut (they end with "..."). It is still longer than '
-        "that. Use fields to get whole values."
-    )
-
-
-def test_a_reply_with_no_records_is_never_cut(rsps):
-    # The job id of a paid job, and the reason of a failure, matter more than the length.
-    serve(rsps, SAID["discover still running"])
-    serve(rsps, SAID["dead page"])
-    tool = BrightDataRunScraper(max_output_chars=100)
-
-    running = run(tool, scraper=KEYWORD, params=CABLE)
-    failed = run(tool, scraper=AMAZON, params=DEAD)
-
-    assert running["status"] == "running" and running["job_id"] == JOB
-    assert failed["status"] == "failed" and failed["errors"][0]["code"] == "dead_page"
+def test_the_reply_has_no_length_setting():
+    assert "max_output_chars" not in BrightDataRunScraper.model_fields
 
 
 # The paid request is sent once, whatever happens.
@@ -905,7 +819,7 @@ def test_creating_the_tool_sends_no_request(rsps):
     tool = BrightDataRunScraper()
 
     assert tool.name == "brightdata_run_scraper"
-    assert (tool.default_limit, tool.max_limit, tool.max_output_chars) == (10, 1000, 50_000)
+    assert (tool.default_limit, tool.max_limit) == (10, 1000)
     assert tool.wait_seconds == 120
     assert len(rsps.calls) == 0
 
