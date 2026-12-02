@@ -6,7 +6,7 @@ from langchain_core.callbacks import CallbackManagerForToolRun
 from langchain_core.tools import BaseTool, ToolException
 from pydantic import BaseModel, Field
 
-from ._utilities import BrightDataWebFetchAPIWrapper
+from ._utilities import FETCH_TIMEOUT, BrightDataWebFetchAPIWrapper
 
 PageFormat = Literal["markdown", "text", "html"]
 
@@ -42,6 +42,12 @@ class BrightDataWebFetch(BaseTool):
 
             tool = BrightDataWebFetch()
             tool.invoke({"url": "https://example.com"})
+
+    A slow page is waited for up to 120 seconds. To change that:
+
+        .. code-block:: python
+
+            tool = BrightDataWebFetch(timeout=180)
     """
 
     name: str = "brightdata_web_fetch"
@@ -55,6 +61,14 @@ class BrightDataWebFetch(BaseTool):
     handle_tool_error: bool = True
 
     format: PageFormat = "markdown"
+
+    timeout: float = Field(default=FETCH_TIMEOUT, gt=0, allow_inf_nan=False)
+    """Seconds to wait for one page, in all. Set it when creating the tool.
+
+    No request is sent after this limit; one that is already on its way can end a moment
+    later. Bright Data answers "still working" only after about a minute, so a limit
+    under 75 seconds leaves no time to follow a slow page.
+    """
 
     api_wrapper: BrightDataWebFetchAPIWrapper = Field(default_factory=BrightDataWebFetchAPIWrapper)
 
@@ -75,6 +89,8 @@ class BrightDataWebFetch(BaseTool):
     ) -> str:
         """Read the page at `url`."""
         try:
-            return self.api_wrapper.fetch_page(url, format=format or self.format)
+            return self.api_wrapper.fetch_page(
+                url, format=format or self.format, timeout=self.timeout
+            )
         except Exception as e:
             raise ToolException(str(e)) from e

@@ -1,0 +1,58 @@
+{
+  "_note": "Replies from the Bright Data Fetch API (dataset gd_m6gjtfmeh43we6cqc) captured on 2026-11-30. \"scrape still running\" is the 202 that POST /datasets/v3/scrape sent after 61 seconds. The others came through POST /datasets/v3/trigger and then GET /datasets/v3/progress/{id} and GET /datasets/v3/snapshot/{id}. Bodies are as sent; only the snapshot id is replaced by sd_example.",
+  "scrape still running": {
+    "status": 202,
+    "headers": {
+      "retry-after": "10"
+    },
+    "body": "{\"snapshot_id\":\"sd_example\",\"message\":\"Your request is still in progress and cannot be retrieved in this call. Use the provided Snapshot ID to track progress via the Monitor Snapshot endpoint and download it once ready via the Download Snapshot endpoint. More information on https://docs.brightdata.com/api-reference/web-scraper-api/management-apis/monitor-progress\"}"
+  },
+  "snapshot starting": {
+    "status": 202,
+    "headers": {
+      "retry-after": "30"
+    },
+    "body": "{\"status\":\"starting\",\"message\":\"Snapshot is not ready yet, try again in 30s\"}"
+  },
+  "snapshot running": {
+    "status": 202,
+    "headers": {
+      "retry-after": "30"
+    },
+    "body": "{\"status\":\"running\",\"message\":\"Snapshot is not ready yet, try again in 30s\"}"
+  },
+  "progress starting": {
+    "status": 200,
+    "headers": {
+      "retry-after": "5"
+    },
+    "body": "{\"status\":\"starting\",\"snapshot_id\":\"sd_example\",\"dataset_id\":\"gd_m6gjtfmeh43we6cqc\",\"running_time\":1821}"
+  },
+  "progress running": {
+    "status": 200,
+    "headers": {
+      "retry-after": "1"
+    },
+    "body": "{\"status\":\"running\",\"snapshot_id\":\"sd_example\",\"dataset_id\":\"gd_m6gjtfmeh43we6cqc\",\"running_time\":1831}"
+  },
+  "progress ready": {
+    "status": 200,
+    "headers": {},
+    "body": "{\"status\":\"ready\",\"snapshot_id\":\"sd_example\",\"dataset_id\":\"gd_m6gjtfmeh43we6cqc\",\"records\":1,\"errors\":0,\"field_filled_counts\":{\"url\":1,\"final_url\":1,\"page_title\":1,\"country\":0},\"collection_duration\":4577,\"avg_duration_per_input\":4577}"
+  },
+  "snapshot of a dead page": {
+    "status": 200,
+    "headers": {},
+    "body": "[\n  {\n    \"timestamp\": \"2026-11-30T14:24:37.341Z\",\n    \"input\": {\n      \"url\": \"https://example.com/this-page-is-missing-404\"\n    },\n    \"error\": \"The navigation resulted in a dead page (404 status code)\",\n    \"error_code\": \"dead_page\"\n  }\n]"
+  },
+  "unknown snapshot id": {
+    "status": 404,
+    "headers": {},
+    "body": "Snapshot does not exist"
+  },
+  "unknown snapshot id, progress": {
+    "status": 404,
+    "headers": {},
+    "body": "Snapshot does not exist"
+  }
+}

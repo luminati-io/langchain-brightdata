@@ -2,12 +2,13 @@
 
 RECORD copies the fields Bright Data returned for https://example.com on
 2026-11-25. ERROR_RECORD copies a dead-page reply from the same API.
+
+Slow pages (a 202 reply, and no reply at all) are in test_web_fetch_slow_page.py.
 """
 
 import json
 
 import pytest
-import requests
 import responses
 from responses import matchers
 
@@ -108,14 +109,6 @@ def test_empty_reply_is_an_error(rsps):
     assert "returned nothing" in BrightDataWebFetch().invoke({"url": PAGE})
 
 
-def test_still_running_reply_is_a_timeout_error(rsps):
-    reply(rsps, {"snapshot_id": "sd_abc", "message": "still running"}, status=202)
-
-    result = BrightDataWebFetch().invoke({"url": PAGE})
-
-    assert "did not load in time" in result
-
-
 def test_bad_key_says_so(rsps):
     rsps.add(responses.POST, SCRAPE_URL, body="Invalid token", status=401)
 
@@ -133,14 +126,6 @@ def test_other_http_errors_carry_status_and_text(rsps):
 
     assert "400" in result
     assert "bad input" in result
-
-
-def test_network_timeout_is_a_clear_error(rsps):
-    rsps.add(responses.POST, SCRAPE_URL, body=requests.exceptions.ReadTimeout("slow"))
-
-    result = BrightDataWebFetch().invoke({"url": PAGE})
-
-    assert "did not load in time" in result
 
 
 def test_wrapper_raises_so_developers_can_catch(rsps):
