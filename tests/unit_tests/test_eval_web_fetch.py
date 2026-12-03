@@ -525,6 +525,72 @@ def test_the_format_can_be_set_when_the_tool_is_created(recording):
 
 
 @responses.activate
+@pytest.mark.parametrize("mode", ["invoke", "created"])
+def test_the_page_source_is_read_by_a_tool_created_for_it(recording, mode):
+    # A model cannot ask for "html", so the runner sets it when it creates the tool.
+    responses.add(responses.POST, SCRAPE, json=[RECORD])
+
+    made = runner.make_run(page_run(case="plain.html", mode=mode, format="html"), "the-key")
+
+    assert (made["status"], made["output"]) == (PASS, RECORD["page_html"])
+
+
+@responses.activate
+@pytest.mark.parametrize(
+    "mode, format, format_set",
+    [
+        ("invoke", "markdown", "input"),
+        ("invoke", "text", "input"),
+        ("created", "text", "created"),
+        # The mode still says how the tool was called. An "invoke" run of the page
+        # source is called through invoke, but its format was set at creation.
+        ("invoke", "html", "created"),
+        ("created", "html", "created"),
+    ],
+)
+def test_each_run_says_where_its_format_was_set(recording, mode, format, format_set):
+    responses.add(responses.POST, SCRAPE, json=[RECORD])
+
+    made = runner.make_run(page_run(mode=mode, format=format), "the-key")
+
+    assert (made["mode"], made["format_set"]) == (mode, format_set)
+    assert runner._shown(made, "the-key")["format_set"] == format_set
+
+
+@responses.activate
+def test_a_run_that_names_no_format_says_so(recording):
+    responses.add(responses.POST, SCRAPE, json=[RECORD])
+    run = page_run(case="no_format", expect="error")
+
+    assert runner.make_run(run, "the-key")["format_set"] is None
+
+
+@responses.activate
+@pytest.mark.parametrize("mode", ["invoke", "created"])
+@pytest.mark.parametrize("format", ["markdown", "text", "html"])
+def test_a_long_page_is_read_whole(recording, mode, format):
+    # The grader wants the page as Bright Data sent it, so the runner turns parts off.
+    long_page = "one line of a long page\n" * 5000
+    record = dict(RECORD, markdown=long_page, html2text=long_page, page_html=long_page)
+    responses.add(responses.POST, SCRAPE, json=[record])
+
+    made = runner.make_run(page_run(mode=mode, format=format, must_contain="long page"), "k")
+
+    assert (made["status"], made["output"]) == (PASS, long_page)
+    assert len(responses.calls) == 1
+
+
+@responses.activate
+def test_a_format_the_tool_does_not_have_is_refused_before_any_request(recording):
+    run = page_run(case="bad_format", expect="error", format="json", raises="markdown")
+    run["asked_format"] = "json"
+
+    made = runner.make_run(run, "the-key")
+
+    assert (made["status"], made["http"]) == (PASS, [])
+
+
+@responses.activate
 def test_a_page_run_with_no_page_is_made_once_more(recording):
     responses.add(responses.POST, SCRAPE, body="Service Unavailable", status=503)
     responses.add(responses.POST, SCRAPE, json=[RECORD])
