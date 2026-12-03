@@ -24,9 +24,11 @@ from langchain_brightdata._utilities import BrightDataSERPAPIWrapper
 REQUEST_URL = "https://api.brightdata.com/request"
 ZONE_URL = "https://api.brightdata.com/zone"
 RESULTS = json.dumps({"organic": [{"link": "https://brightdata.com/", "title": "Bright Data"}]})
-# What the tool returns for that reply: the results, and the names of the parts left out.
+# What the tool returns for that reply: the results, and the names of the parts left out,
+# as compact JSON.
 RETURNED = json.dumps(
-    {"organic": [{"link": "https://brightdata.com/", "title": "Bright Data"}], "omitted": []}
+    {"organic": [{"link": "https://brightdata.com/", "title": "Bright Data"}], "omitted": []},
+    separators=(",", ":"),
 )
 
 

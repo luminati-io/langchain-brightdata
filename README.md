@@ -110,7 +110,7 @@ results = serp.invoke({
 page_2 = serp.invoke({"query": "latest AI research", "start": 10})
 ```
 
-The reply is JSON text that holds the results only, each with its `title`, `link` and `description`:
+The reply is compact JSON text that holds the results only, each with its `title`, `link` and `description`. Spread out, it looks like this:
 
 ```json
 {
@@ -122,11 +122,14 @@ The reply is JSON text that holds the results only, each with its `title`, `link
 }
 ```
 
-- `organic` holds every result of the page. A shopping, news or image search returns its results in the same list and the same shape. A product has no description of its own, so its description is its price and shop.
+- `organic` holds every result of the page that has a link or a title. A shopping, news or image search returns its results in the same list and the same shape. A product has no description of its own, so its description is its price and shop.
 - A jobs search returns a web page today, because Bright Data drops Google's jobs parameter (seen on 2026-12-03). The page's box of jobs, when it has one, comes first in `organic`.
 - `next_start` is the search engine's own start of the next page. Pass it as `start` to get that page. It is left out when there is no next page.
 - On Google shopping and image searches, `next_start` is Google's start of page 2 (10), not a count of items: page 1 holds about 40 products, or 50 to 100 images. Checked live on 2026-12-03: page 2 repeated 3 of its 40 products and none of its 100 images, and named no next page, so its reply has no `next_start`.
 - `omitted` names the parts of Bright Data's page that were left out, such as `popular_products`, `knowledge` or `ai_overview`.
+- `note` is there only when items were left out because they had no link and no title. It says how many.
+
+A page with no results in it gives an empty `organic` list. A JSON reply that is not a page of results, such as one with an `error` part, is an error that names the reply's top-level keys.
 
 To get Bright Data's whole parsed page instead, unchanged, create the tool with `reply_format="full"`. That page holds embedded images and can be very large: a Google shopping search has come back as more than a million characters.
 
@@ -144,13 +147,13 @@ serp = BrightDataSERP(reply_format="full")
 | `language` | str | `"en"` | Language code. Google only in practice: Bing answers in the language of the country |
 | `search_type` | str | `None` | Google only. `None` (web), `"isch"` (images), `"shop"`, `"nws"` (news), `"jobs"` |
 | `device_type` | str | `None` | `None` (desktop), `"mobile"`, `"ios"`, `"android"` |
-| `start` | int | `None` | Where the page of results starts: the `next_start` value of the previous reply |
+| `start` | int | `None` | Where the page of results starts: the `next_start` value of the previous reply. A whole number from 0 to 1000 |
 
 Every parameter above except `query` and `start` can also be set when the tool is created, as the default for every search. The settings below are set when the tool is created only. A search call, and so the model, cannot change them:
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
-| `reply_format` | str | `"concise"` | `"concise"`: the results only. `"full"`: Bright Data's whole parsed page, unchanged |
+| `reply_format` | str | `"concise"` | `"concise"`: the results only, as compact JSON. `"full"`: Bright Data's whole parsed page, unchanged |
 | `parse_results` | bool | `True` | Parsed results. `False` returns the raw HTML page |
 | `zone` | str | `"serp"` | The SERP API zone to search through |
 

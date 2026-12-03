@@ -5,8 +5,8 @@ shopping searches came back as 1,026,666 and 1,326,255 characters and overflowed
 agent's context, and a plain Google search as 387,111. Most of it is embedded images.
 
 The default reply is now concise: every result with its link, title and description,
-the engine's own start of the next page, and the names of the parts left out.
-reply_format="full" returns the whole page, to the character.
+the engine's own start of the next page, and the names of the parts left out, as compact
+JSON. reply_format="full" returns the whole page, to the character.
 
 The replies served here are real recordings, see tests/fixtures/serp/README.md.
 """
@@ -20,6 +20,7 @@ import responses
 from langchain_core.tools import BaseTool
 
 from langchain_brightdata import BrightDataSERP
+from langchain_brightdata._utilities import BrightDataSERPAPIWrapper
 
 REQUEST_URL = "https://api.brightdata.com/request"
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "serp"
@@ -69,6 +70,12 @@ def search(rsps, name, **settings):
     if kind:
         asked["search_type"] = kind
     return BrightDataSERP(**settings).invoke(asked)
+
+
+def reply_to(rsps, page, **asked):
+    """What the tool returns when Bright Data replies `page`."""
+    rsps.add(responses.POST, REQUEST_URL, body=json.dumps(page), status=200)
+    return BrightDataSERP().invoke({"query": "pizza", **asked})
 
 
 def sent_params(rsps, call=0):
@@ -182,9 +189,8 @@ def test_a_result_without_a_description_is_kept(rsps):
             {"link": "https://b.example/", "title": "B", "description": "", "rank": 2},
         ],
     }
-    rsps.add(responses.POST, REQUEST_URL, body=json.dumps(page), status=200)
 
-    reply = json.loads(BrightDataSERP().invoke({"query": "pizza"}))
+    reply = json.loads(reply_to(rsps, page))
 
     assert reply["organic"] == [
         {"link": "https://a.example/", "title": "A"},
@@ -223,9 +229,8 @@ def test_the_products_of_a_web_search_are_omitted_and_named(rsps):
 def test_a_part_the_tool_has_never_seen_is_omitted_and_named(rsps):
     page = json.loads(body_of("google-web.json"))
     page["brand_new_part"] = [{"text": "x" * 50000}]
-    rsps.add(responses.POST, REQUEST_URL, body=json.dumps(page), status=200)
 
-    output = BrightDataSERP().invoke({"query": "pizza"})
+    output = reply_to(rsps, page)
 
     assert "brand_new_part" in json.loads(output)["omitted"]
     assert "xxxxx" not in output
@@ -291,6 +296,107 @@ def test_the_images_of_a_web_search_are_not_results(rsps):
     assert len(reply["organic"]) == len(page["organic"]) and "images" in reply["omitted"]
 
 
+# --- items with nothing to use ----------------------------------------------------------
+
+
+def test_items_with_no_link_and_no_title_are_left_out_and_counted(rsps):
+    page = {
+        "general": {},
+        "organic": [
+            {"link": "https://a.example/", "title": "A"},
+            {},
+            {"description": "Only a description", "rank": 2},
+            {"link": "data:image/png;base64,AAAA"},
+            "not an object",
+            None,
+            7,
+            {"title": "B"},
+            {"link": "https://c.example/"},
+        ],
+    }
+
+    reply = json.loads(reply_to(rsps, page))
+
+    assert reply["organic"] == [
+        {"link": "https://a.example/", "title": "A"},
+        {"title": "B"},
+        {"link": "https://c.example/"},
+    ]
+    assert reply["note"] == "6 results with no link and no title were left out."
+
+
+def test_a_typed_item_with_no_link_and_no_title_is_left_out_the_same_way(rsps):
+    page = {
+        "general": {},
+        "shopping": [
+            {"title": "Mouse", "link": "https://a.example/", "price": "$5"},
+            {"price": "$7"},
+        ],
+    }
+
+    reply = json.loads(reply_to(rsps, page, search_type="shop"))
+
+    assert reply["organic"] == [
+        {"link": "https://a.example/", "title": "Mouse", "description": "Price: $5."}
+    ]
+    assert reply["note"] == "1 result with no link and no title was left out."
+
+
+@pytest.mark.parametrize("name", sorted(RECORDED))
+def test_no_recorded_page_has_an_item_left_out(rsps, name):
+    reply = json.loads(search(rsps, name))
+
+    assert "note" not in reply and {} not in reply["organic"]
+
+
+# --- replies that are not a page of results ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "reply, had",
+    [
+        ({"error": "Search failed"}, 'the one top-level key "error"'),
+        ({"general": {}, "error": "x"}, 'the top-level keys "general", "error"'),
+        ({"knowledge": {"title": "Everest"}}, 'the one top-level key "knowledge"'),
+        ({}, "no top-level keys"),
+    ],
+)
+def test_a_json_reply_that_is_not_a_page_of_results_is_an_error_naming_its_keys(
+    rsps, reply, had
+):
+    shown = reply_to(rsps, reply)
+
+    assert shown == (
+        f'Google search for "pizza" got a reply that is not a page of results, with {had}.'
+    )
+    assert one_sentence(shown)
+
+
+def test_the_full_reply_is_still_returned_as_it_arrived(rsps):
+    body = json.dumps({"error": "Search failed"})
+    rsps.add(responses.POST, REQUEST_URL, body=body, status=200)
+
+    assert BrightDataSERP(reply_format="full").invoke({"query": "pizza"}) == body
+
+
+@pytest.mark.parametrize(
+    "page, omitted",
+    [
+        ({"general": {}, "organic": []}, ["general"]),
+        ({"general": {}, "knowledge": {"title": "Everest"}}, ["general", "knowledge"]),
+        ({"general": {}, "shopping": []}, ["general"]),
+    ],
+)
+def test_a_page_with_no_results_in_it_gives_an_empty_list_and_names_its_parts(
+    rsps, page, omitted
+):
+    kind = "shop" if "shopping" in page else None
+
+    reply = json.loads(reply_to(rsps, page, **({"search_type": kind} if kind else {})))
+
+    assert reply == {"organic": [], "omitted": omitted}
+
+
 # --- pages -----------------------------------------------------------------------------
 
 
@@ -348,11 +454,20 @@ def test_next_start_on_an_image_page_leads_to_other_images(rsps):
 
 def test_a_page_with_no_next_page_has_no_next_start(rsps):
     page = {"general": {}, "organic": [{"link": "https://a.example/", "title": "A"}]}
-    rsps.add(responses.POST, REQUEST_URL, body=json.dumps(page), status=200)
 
-    reply = json.loads(BrightDataSERP().invoke({"query": "pizza"}))
+    reply = json.loads(reply_to(rsps, page))
 
     assert "next_start" not in reply and reply["omitted"] == ["general"]
+
+
+def test_a_next_page_start_the_tool_would_refuse_is_left_out(rsps):
+    page = {
+        "general": {},
+        "organic": [{"link": "https://a.example/", "title": "A"}],
+        "pagination": {"next_page_start": 1010},
+    }
+
+    assert "next_start" not in json.loads(reply_to(rsps, page))
 
 
 def test_start_is_sent_to_google_as_start_and_to_bing_as_first(rsps):
@@ -372,10 +487,50 @@ def test_a_search_without_start_sends_the_request_it_always_sent(rsps):
     assert sent_params(rsps) == ["q=pizza", "gl=us", "hl=en", "brd_json=1"]
 
 
-def test_a_start_below_zero_is_refused_before_any_request(rsps):
-    output = BrightDataSERP().invoke({"query": "pizza", "start": -1})
+@pytest.mark.parametrize("value, sent", [("10", "start=10"), (0, "start=0"), (1000, "start=1000")])
+def test_a_start_from_0_to_1000_is_sent(rsps, value, sent):
+    rsps.add(responses.POST, REQUEST_URL, body=body_of("google-page2.json"), status=200)
 
-    assert "start must be" in output and "next_start" in output
+    BrightDataSERP().invoke({"query": "pizza", "start": value})
+
+    assert sent_params(rsps)[-1] == sent
+
+
+@pytest.mark.parametrize(
+    "value, shown",
+    [(1.5, "1.5"), ("abc", '"abc"'), ("", '""'), (True, "true"), (-1, "-1"), (1001, "1001")]
+    + [(10**30, "1000000000000000000000000000000")],
+)
+def test_a_start_that_cannot_be_sent_gets_one_plain_sentence_and_no_request(rsps, value, shown):
+    output = BrightDataSERP().invoke({"query": "pizza", "start": value})
+
+    assert output == (
+        "start must be a whole number from 0 to 1000, the next_start value of the previous "
+        f"reply, not {shown}."
+    )
+    assert one_sentence(output)
+    assert len(rsps.calls) == 0
+
+
+def test_a_tool_call_with_a_start_that_cannot_be_sent_is_an_error_message(rsps):
+    call = {
+        "name": "brightdata_serp",
+        "args": {"query": "pizza", "start": "abc"},
+        "id": "call_1",
+        "type": "tool_call",
+    }
+
+    message = BrightDataSERP().invoke(call)
+
+    assert message.status == "error"
+    assert message.content.startswith("start must be a whole number from 0 to 1000")
+    assert len(rsps.calls) == 0
+
+
+@pytest.mark.parametrize("value", [True, 1.5, -1, 1001, "abc"])
+def test_the_wrapper_refuses_the_same_starts(rsps, value):
+    with pytest.raises(ValueError, match="start must be a whole number from 0 to 1000"):
+        BrightDataSERPAPIWrapper().get_search_results("pizza", start=value)
     assert len(rsps.calls) == 0
 
 
@@ -470,37 +625,59 @@ def test_raw_html_set_on_the_tool_is_returned_as_it_arrived(rsps):
 @pytest.mark.parametrize(
     "body", ["<html>not a parsed page</html>", "plain text", "[1, 2, 3]", '"text"']
 )
-def test_a_reply_that_is_not_a_parsed_page_is_returned_as_it_arrived(rsps, body):
+def test_a_reply_that_is_not_a_json_object_is_returned_as_it_arrived(rsps, body):
     rsps.add(responses.POST, REQUEST_URL, body=body, status=200)
 
     assert BrightDataSERP().invoke({"query": "pizza"}) == body
 
 
-def test_a_page_with_no_results_in_it_is_still_an_error(rsps):
+def test_a_page_with_only_its_frame_is_still_an_error(rsps):
     page = {"general": {}, "input": {}, "navigation": [], "pagination": {}}
-    rsps.add(responses.POST, REQUEST_URL, body=json.dumps(page), status=200)
 
-    output = BrightDataSERP().invoke({"query": "pizza"})
-
-    assert "no results in it" in output
+    assert "no results in it" in reply_to(rsps, page)
 
 
-# --- sizes -----------------------------------------------------------------------------
+# --- compact JSON, and sizes -----------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "name, limit",
-    [
-        ("google-products.json", 20000),
-        ("google-web.json", 20000),
-        ("bing-page2.json", 20000),
-        # 40 products, and Google's link to a product is about 480 characters long.
-        # Links are passed through untouched and no result is cut, so this page is
-        # larger than a page of web results.
-        ("google-shop.json", 25000),
-    ],
-)
-def test_the_replies_that_overflowed_are_small_now(rsps, name, limit):
-    # A check of these recordings, not a limit the tool applies: it cuts no result.
-    assert len(search(rsps, name)) < limit
-    assert len(search(rsps, name)) < len(body_of(name))
+@pytest.mark.parametrize("name", sorted(RECORDED))
+def test_concise_is_compact_json(rsps, name):
+    output = search(rsps, name)
+
+    assert output == json.dumps(json.loads(output), ensure_ascii=False, separators=(",", ":"))
+
+
+def test_concise_keeps_every_character_as_it_is(rsps):
+    page = {"general": {}, "organic": [{"link": "https://a.example/", "title": "Café 東京"}]}
+
+    output = reply_to(rsps, page)
+
+    assert output == (
+        '{"organic":[{"link":"https://a.example/","title":"Café 東京"}],"omitted":["general"]}'
+    )
+
+
+# Measured on these recordings, in characters: Bright Data's reply as recorded (images cut
+# to 200 characters), and the concise reply. Not a limit the tool applies: it cuts no result.
+# Shopping and image pages are the largest: 40 to 100 results, each with a long link.
+SIZES = {
+    "bing-page2.json": (49458, 3942),
+    "bing-web.json": (10046, 3230),
+    "google-isch-page2.json": (99098, 41181),
+    "google-isch.json": (73154, 21558),
+    "google-nws.json": (18759, 5311),
+    "google-page2.json": (21499, 4675),
+    "google-products.json": (56325, 3568),
+    "google-shop-page2.json": (58863, 23376),
+    "google-shop.json": (58282, 23270),
+    "google-web-jobs-box.json": (53130, 21157),
+    "google-web.json": (17393, 4613),
+}
+
+
+@pytest.mark.parametrize("name", sorted(SIZES))
+def test_the_concise_reply_of_each_recording_has_the_measured_size(rsps, name):
+    recorded, concise = SIZES[name]
+
+    assert len(body_of(name)) == recorded
+    assert len(search(rsps, name)) == concise

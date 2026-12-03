@@ -10,7 +10,7 @@ import aiohttp
 import requests
 from langchain_core._api import LangChainDeprecationWarning
 from langchain_core.utils import get_from_dict_or_env
-from pydantic import BaseModel, ConfigDict, SecretStr, model_validator
+from pydantic import BaseModel, ConfigDict, SecretStr, TypeAdapter, ValidationError, model_validator
 
 BRIGHTDATA_API_URL = "https://api.brightdata.com"
 
@@ -36,6 +36,12 @@ SEARCH_ENGINES = ("google", "bing")
 _SEARCH_LOCALE = {"google": ("gl", "hl"), "bing": ("cc", "setLang")}
 # Engine -> its name for where a page of results starts.
 _SEARCH_START = {"google": "start", "bing": "first"}
+# The largest start the tool sends. Neither engine's page in the docs above names a
+# largest value: they give 0, 10, 20 (Google) and 1, 11, 21 (Bing) as examples only.
+# 1000 is 100 pages of about 10 results. The bound keeps a stray value such as 10**30
+# from being sent as a paid request.
+SEARCH_START_MAX = 1000
+_WHOLE_NUMBER = TypeAdapter(int)
 # Google only: Bing has no parameter for a search type. "tbm=isch" was retired in March
 # 2026 in favour of "udm=2". A value not listed here is refused: sent as it is, a guess
 # such as "news" cost two paid calls and 144 seconds before it failed.
@@ -88,6 +94,32 @@ _ZONE_NOT_FOUND = re.compile(r'zone ".*" not found')
 # How much of Bright Data's own text an error message carries. The longest reply seen
 # (a request validation error) is about 250 characters.
 _SAID_LIMIT = 600
+
+
+def search_start(value: Any) -> int:
+    """The start of a page of results as a whole number, or a ValueError in one sentence.
+
+    A whole number in text, such as "10", is taken as the number, as the input schema
+    takes it. True is refused: the schema would send it as start=1.
+    """
+    number = None
+    if not isinstance(value, bool):
+        try:
+            number = _WHOLE_NUMBER.validate_python(value)
+        except ValidationError:
+            pass
+    if number is None or not 0 <= number <= SEARCH_START_MAX:
+        try:
+            shown = json.dumps(value, ensure_ascii=False)
+        except (TypeError, ValueError):
+            shown = repr(value)
+        if len(shown) > 50:
+            shown = shown[:50] + "..."
+        raise ValueError(
+            f"start must be a whole number from 0 to {SEARCH_START_MAX}, the next_start "
+            f"value of the previous reply, not {shown}."
+        )
+    return number
 
 
 def warn_results_count(stacklevel: int = 2) -> None:
@@ -570,12 +602,7 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
         if start is not None:
             # Each engine counts pages its own way, so the value is never worked out
             # here: it is the next_page_start the engine gave in its last reply.
-            if isinstance(start, bool) or not isinstance(start, int) or start < 0:
-                raise ValueError(
-                    "start must be a whole number, 0 or more: the next_start value of "
-                    f'the previous reply. Got "{start}".'
-                )
-            params.append(f"{_SEARCH_START[engine]}={start}")
+            params.append(f"{_SEARCH_START[engine]}={search_start(start)}")
 
         if params:
             url += "&" + "&".join(params)

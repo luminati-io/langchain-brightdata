@@ -9,7 +9,12 @@ from langchain_core.callbacks import (
 from langchain_core.tools import BaseTool, ToolException
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError, model_validator
 
-from ._utilities import BrightDataSERPAPIWrapper, warn_results_count
+from ._utilities import (
+    SEARCH_START_MAX,
+    BrightDataSERPAPIWrapper,
+    search_start,
+    warn_results_count,
+)
 
 # A missing zone is created in the account, so its name is the developer's choice,
 # made once on the tool. A search call, and so the model, cannot set it.
@@ -75,6 +80,9 @@ _RESULT_FIELDS = ("link", "title", "description")
 # today, because Bright Data drops Google's jobs parameter (seen on 2026-12-03: its
 # input.original_url has no "ibp"). Its jobs box, when it has one, is "jobs.items".
 _TYPED_RESULTS = {"shop": "shopping", "nws": "news", "isch": "images", "jobs": "jobs"}
+# The parts only a page of search results has. A JSON reply with none of them, or with an
+# "error" part, is not a page of results.
+_PAGE_KEYS = _PAGE_FRAME | {"organic"} | set(_TYPED_RESULTS.values())
 
 
 def _kept(value: Any) -> bool:
@@ -117,23 +125,47 @@ def _typed_result(item: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
-def _items(section: Any) -> List[Dict[str, Any]]:
+def _items(section: Any) -> Optional[List[Any]]:
+    """The list of items of a part of the page, or None when the part holds no list."""
     if isinstance(section, dict):
         section = section.get("items")
-    if not isinstance(section, list):
-        return []
-    return [item for item in section if isinstance(item, dict)]
+    return section if isinstance(section, list) else None
 
 
-def _concise(body: str, search_type: Optional[str] = None) -> str:
-    """The results of a parsed reply and nothing else, as JSON text:
+def _not_a_page(page: Dict[str, Any], engine: str, query: str) -> str:
+    """One sentence for a JSON reply that is not a page of results."""
+    if len(query) > 100:
+        query = query[:100] + "..."
+    names = [json.dumps(name, ensure_ascii=False) for name in list(page)[:10]]
+    if len(page) > 10:
+        names.append("...")
+    if not names:
+        had = "no top-level keys"
+    elif len(names) == 1:
+        had = f"the one top-level key {names[0]}"
+    else:
+        had = "the top-level keys " + ", ".join(names)
+    return (
+        f'{engine.strip().capitalize()} search for "{query}" got a reply that is not a page '
+        f"of results, with {had}."
+    )
+
+
+def _concise(body: str, search_type: Optional[str], engine: str, query: str) -> str:
+    """The results of a parsed reply and nothing else, as compact JSON text:
 
         {"organic": [{"link": ..., "title": ..., "description": ...}, ...],
          "next_start": 10, "omitted": ["general", "navigation", ...]}
 
-    Every result is kept. "next_start" is the engine's own pagination.next_page_start,
-    when it reports a next page. "omitted" names every part of the page that was left
-    out. A reply that is not a parsed page (HTML, an error text) is returned as it is.
+    Every result that has a link or a title is kept. "next_start" is the engine's own
+    pagination.next_page_start, when it reports a next page. "omitted" names every part of
+    the page that was left out. "note" says how many items were left out because they had
+    no link and no title, when there were any.
+
+    A page with other parts but no results gives "organic": []. A JSON object that is not
+    a page of results (it has an "error" part, or none of the parts of a page) raises a
+    ToolException. A reply that is not a JSON object (HTML, an error text) is returned as
+    it is.
     """
     try:
         page = json.loads(body)
@@ -141,22 +173,40 @@ def _concise(body: str, search_type: Optional[str] = None) -> str:
         return body
     if not isinstance(page, dict):
         return body
+    if "error" in page or not set(page) & _PAGE_KEYS:
+        raise ToolException(_not_a_page(page, engine, query))
 
     kept = {"organic"}
-    results: List[Dict[str, Any]] = []
+    found: List[Dict[str, Any]] = []
+    items = 0
     typed = _TYPED_RESULTS.get(search_type or "")
-    if typed and _items(page.get(typed)):
+    typed_items = _items(page.get(typed)) if typed else None
+    if typed_items is not None:
         kept.add(typed)
-        results.extend(_typed_result(item) for item in _items(page[typed]))
-    results.extend(_organic_result(item) for item in _items(page.get("organic")))
+        items += len(typed_items)
+        found.extend(_typed_result(item) for item in typed_items if isinstance(item, dict))
+    organic_items = _items(page.get("organic")) or []
+    items += len(organic_items)
+    found.extend(_organic_result(item) for item in organic_items if isinstance(item, dict))
+    # An item with neither a link nor a title tells the model nothing it can use, and an
+    # item that is not an object has neither.
+    results = [result for result in found if result.get("link") or result.get("title")]
 
     reply: Dict[str, Any] = {"organic": results}
     pagination = page.get("pagination")
     next_start = pagination.get("next_page_start") if isinstance(pagination, dict) else None
+    # A value the tool would refuse as start is no use to the model.
     if isinstance(next_start, int) and not isinstance(next_start, bool):
-        reply["next_start"] = next_start
+        if 0 <= next_start <= SEARCH_START_MAX:
+            reply["next_start"] = next_start
     reply["omitted"] = [name for name in page if name not in kept]
-    return json.dumps(reply, ensure_ascii=False)
+    dropped = items - len(results)
+    if dropped:
+        reply["note"] = (
+            f"{dropped} result{'s' if dropped > 1 else ''} with no link and no title "
+            f"{'were' if dropped > 1 else 'was'} left out."
+        )
+    return json.dumps(reply, ensure_ascii=False, separators=(",", ":"))
 
 
 class BrightDataSERPInput(BaseModel):
@@ -249,13 +299,13 @@ class BrightDataSERP(BaseTool):
 
     Settings of the tool, which a search call (and so the model) cannot change:
 
-    - ``reply_format``: ``"concise"`` (the default) returns the results only, as JSON
-      text: ``{"organic": [{"link", "title", "description"}, ...], "next_start": 10,
-      "omitted": [...]}``. Every result is kept. ``next_start`` is the value to pass as
-      ``start`` for the next page, and ``omitted`` names the parts of the page that were
-      left out. A shopping, news or image search returns its results in the same
-      shape. ``"full"`` returns Bright Data's whole parsed page, unchanged: it can be
-      over a million characters for a shopping search. (``response_format`` is
+    - ``reply_format``: ``"concise"`` (the default) returns the results only, as compact
+      JSON text: ``{"organic": [{"link", "title", "description"}, ...], "next_start": 10,
+      "omitted": [...]}``. Every result with a link or a title is kept. ``next_start`` is
+      the value to pass as ``start`` for the next page, and ``omitted`` names the parts of
+      the page that were left out. A shopping, news or image search returns its results
+      in the same shape. ``"full"`` returns Bright Data's whole parsed page, unchanged: it
+      can be over a million characters for a shopping search. (``response_format`` is
       LangChain's own setting of every tool, and is left as LangChain defines it.)
     - ``parse_results``: ``False`` returns the raw HTML page instead of parsed results.
     - ``zone``: the SERP API zone to search through.
@@ -308,10 +358,16 @@ class BrightDataSERP(BaseTool):
     def _to_args_and_kwargs(self, tool_input: Any, *args: Any, **kwargs: Any) -> Any:
         # Refused here, before validation, so it reaches the model as readable text
         # like this tool's other errors. A validation error raised by the input
-        # schema as a whole arrives blank on some agent executors.
+        # schema as a whole arrives blank on some agent executors, and a bad start
+        # would otherwise reach the caller as a pydantic error dump.
         if isinstance(tool_input, dict):
             if tool_input.get("zone") is not None:
                 raise ToolException(ZONE_IN_CALL)
+            if tool_input.get("start") is not None:
+                try:
+                    search_start(tool_input["start"])
+                except ValueError as error:
+                    raise ToolException(str(error)) from None
             if "parse_results" in tool_input:
                 # Not an input any more, and not in the schema. A value that matches the
                 # tool is ignored with a warning; one that does not is refused, so a call
@@ -387,7 +443,9 @@ class BrightDataSERP(BaseTool):
                 and parse_results_to_use
                 and isinstance(results, str)
             ):
-                return _concise(results, search_type_to_use)
+                return _concise(
+                    results, search_type_to_use, str(search_engine_to_use), query
+                )
             return results
         except Exception as e:
             if isinstance(e, ToolException):

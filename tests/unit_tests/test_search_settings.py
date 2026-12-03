@@ -18,8 +18,12 @@ from langchain_brightdata import BrightDataSERP, _utilities
 
 REQUEST_URL = "https://api.brightdata.com/request"
 RESULTS = json.dumps({"general": {}, "organic": [{"link": "https://brightdata.com/"}]})
-# What the tool returns for that reply: the results, and the names of the parts left out.
-RETURNED = json.dumps({"organic": [{"link": "https://brightdata.com/"}], "omitted": ["general"]})
+# What the tool returns for that reply: the results, and the names of the parts left out,
+# as compact JSON.
+RETURNED = json.dumps(
+    {"organic": [{"link": "https://brightdata.com/"}], "omitted": ["general"]},
+    separators=(",", ":"),
+)
 BLOCKED = (
     "This query recently failed and cannot be attempted at this time. Please try again "
     "later, after a minimum of {seconds} seconds."
