@@ -312,10 +312,15 @@ class BrightDataWebFetch(BaseTool):
         held = self._held.get(key) if start else None
         warning = ""
         if held is None:
+            error = None
             try:
                 page = self.api_wrapper.fetch_page(url, format=key[1], timeout=self.timeout)
             except Exception as e:
-                raise ToolException(str(e)) from e
+                # The key is taken out of the message, and out of the cause when it is there.
+                error = self.api_wrapper._tool_error(str(e), e)
+            if error is not None:
+                # Raised after the except block, so Python does not attach `e` as its context.
+                raise error
             if self.max_chars is not None and len(page) > self.max_chars:
                 self._held.put(key, page)
             else:

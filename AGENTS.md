@@ -35,6 +35,7 @@ Before a PR is ready, also run a security review of the whole diff against `main
 
 - `langchain_brightdata/`: the package. `brightdata_search.py` (BrightDataSERP), `brightdata_web_fetch.py` (BrightDataWebFetch), `brightdata_scraper.py` (BrightDataWebScraperAPI and its dataset ids), `_utilities.py` (API wrappers).
 - `langchain_brightdata/brightdata_search_scrapers.py`: BrightDataSearchScrapers. It reads the public scraper catalogue on docs.brightdata.com and sends no API key. `_scraper_search.py` holds its ranking, a pure function with no network.
+- `langchain_brightdata/brightdata_run_scraper.py`: BrightDataRunScraper. It runs a scraper that BrightDataSearchScrapers found, through the Web Scraper API, which bills per record. The request that starts a run is sent once and never retried.
 - `tests/conftest.py`: the fake key every test gets.
 - `tests/unit_tests/`: offline, replay, LangChain standard, tool contract and release guard tests.
 - `tests/fixtures/`: the recorded replies the replay tests serve.
