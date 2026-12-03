@@ -123,7 +123,7 @@ The reply is compact JSON text that holds the results only, each with its `title
 ```
 
 - `organic` holds every result of the page that has a link or a title. A shopping, news or image search returns its results in the same list and the same shape. A product has no description of its own, so its description is its price and shop.
-- A jobs search returns a web page today, because Bright Data drops Google's jobs parameter (seen on 2026-12-03). The page's box of jobs, when it has one, comes first in `organic`.
+- A jobs search returns Google's regular web results today. The page's box of jobs, when it has one, comes first in `organic`.
 - `next_start` is the search engine's own start of the next page. Pass it as `start` to get that page. It is left out when there is no next page.
 - On Google shopping and image searches, `next_start` is Google's start of page 2 (10), not a count of items: page 1 holds about 40 products, or 50 to 100 images. Checked live on 2026-12-03: page 2 repeated 3 of its 40 products and none of its 100 images, and named no next page, so its reply has no `next_start`.
 - `omitted` names the parts of Bright Data's page that were left out, such as `popular_products`, `knowledge` or `ai_overview`.
@@ -159,7 +159,7 @@ Every parameter above except `query` and `start` can also be set when the tool i
 
 **Changed in the next release**
 
-- The default reply is now concise: the results only, each with its title, link and description. Before, the tool returned Bright Data's whole parsed page. Create the tool with `reply_format="full"` to get that page back, unchanged.
+- The default reply has changed. In 0.2.0, the tool's own `parse_results` default was False, while its input schema said True. So a search call that did not set `parse_results` got the raw HTML page on langchain-core older than 1.2.5, which is every install on Python 3.9. On langchain-core 1.2.5 or newer, it got Bright Data's parsed page. A call with plain text, such as `invoke("pizza")`, got the raw HTML page on every version. Now the tool's `parse_results` default is True, and the default reply is concise: the results only, each with its title, link and description. To get Bright Data's parsed page, unchanged, create the tool with `reply_format="full"`. To get the raw HTML page, create it with `parse_results=False`.
 - `parse_results` is no longer an input of a search call, and the model is not offered it. Set it when the tool is created: `BrightDataSERP(parse_results=False)`. A call that still passes the value the tool follows anyway, such as `{"query": "...", "parse_results": True}` (the way to get JSON in 0.2.0), still works and gets a deprecation warning. A call that passes the other value is refused with a message that names the setting.
 - `start` is a new input. It pages through the results.
 
