@@ -55,7 +55,7 @@ def test_search_returns_real_results() -> None:
 def test_bing_search_returns_real_results() -> None:
     text = _text(
         BrightDataSERP().invoke(
-            {"query": "bright data", "search_engine": "bing", "parse_results": True}
+            {"query": "bright data", "search_engine": "bing"}
         )
     )
 

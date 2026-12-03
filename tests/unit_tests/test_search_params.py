@@ -34,9 +34,7 @@ def sent_params(rsps):
 
 
 def search(**settings):
-    # parse_results is set here because its default differs between langchain-core
-    # versions: the input schema says True and the tool itself says False.
-    return BrightDataSERP().invoke({"query": "pizza", "parse_results": True, **settings})
+    return BrightDataSERP().invoke({"query": "pizza", **settings})
 
 
 def test_google_gets_its_own_names_for_country_and_language(rsps):

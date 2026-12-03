@@ -34,6 +34,8 @@ SEARCH_ENGINES = ("google", "bing")
 # https://docs.brightdata.com/scraping-automation/serp-api/query-parameters/bing
 # Engine -> its names for the country and the language.
 _SEARCH_LOCALE = {"google": ("gl", "hl"), "bing": ("cc", "setLang")}
+# Engine -> its name for where a page of results starts.
+_SEARCH_START = {"google": "start", "bing": "first"}
 # Google only: Bing has no parameter for a search type. "tbm=isch" was retired in March
 # 2026 in favour of "udm=2". A value not listed here is refused: sent as it is, a guess
 # such as "news" cost two paid calls and 144 seconds before it failed.
@@ -487,6 +489,7 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
         search_type: Optional[str] = None,
         device_type: Optional[str] = None,
         parse_results: Optional[bool] = False,
+        start: Optional[int] = None,
     ) -> Dict:
         """Get search results using Bright Data SERP API.
         
@@ -500,7 +503,9 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             search_type: Google only. "isch" (images), "shop", "nws" (news) or "jobs"
             device_type: Device type to simulate ("desktop" (Deafult) or "mobile")
             parse_results: Whether to return parsed JSON results
-            
+            start: Where the page of results starts: the pagination.next_page_start
+                value of the previous reply. Sent as "start" to Google, "first" to Bing
+
         Returns:
             Dictionary containing the search results
         """
@@ -561,7 +566,17 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                     f'desktop. Got "{device_type}".'
                 )
             params.append(f"brd_mobile={_DEVICES[device_type]}")
-        
+
+        if start is not None:
+            # Each engine counts pages its own way, so the value is never worked out
+            # here: it is the next_page_start the engine gave in its last reply.
+            if isinstance(start, bool) or not isinstance(start, int) or start < 0:
+                raise ValueError(
+                    "start must be a whole number, 0 or more: the next_start value of "
+                    f'the previous reply. Got "{start}".'
+                )
+            params.append(f"{_SEARCH_START[engine]}={start}")
+
         if params:
             url += "&" + "&".join(params)
         

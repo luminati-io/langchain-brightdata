@@ -21,6 +21,10 @@ from langchain_brightdata._utilities import BrightDataSERPAPIWrapper
 
 REQUEST_URL = "https://api.brightdata.com/request"
 RESULTS = json.dumps({"organic": [{"link": "https://brightdata.com/", "title": "Bright Data"}]})
+# What the tool returns for that reply: the results, and the names of the parts left out.
+RETURNED = json.dumps(
+    {"organic": [{"link": "https://brightdata.com/", "title": "Bright Data"}], "omitted": []}
+)
 
 
 @pytest.fixture
@@ -50,7 +54,7 @@ def test_a_tool_created_the_old_way_still_works_and_is_told(rsps):
     with pytest.warns(LangChainDeprecationWarning, match="results_count no longer does"):
         tool = BrightDataSERP(results_count=20)
 
-    assert tool.invoke({"query": "pizza"}) == RESULTS
+    assert tool.invoke({"query": "pizza"}) == RETURNED
     assert "num=" not in sent_url(rsps)
 
 
@@ -58,7 +62,7 @@ def test_a_call_the_old_way_still_works_and_is_told(rsps):
     with pytest.warns(LangChainDeprecationWarning, match="results_count no longer does") as caught:
         result = BrightDataSERP().invoke({"query": "pizza", "results_count": 20})
 
-    assert result == RESULTS
+    assert result == RETURNED
     assert "num=" not in sent_url(rsps)
     assert len(caught) == 1
     # The warning names the line that made the call, not a line inside a library.
@@ -76,7 +80,7 @@ def test_a_tool_call_the_old_way_is_told_too(rsps):
     with pytest.warns(LangChainDeprecationWarning, match="results_count no longer does"):
         message = BrightDataSERP().invoke(call)
 
-    assert message.content == RESULTS
+    assert message.content == RETURNED
     assert message.status == "success"
 
 
@@ -85,7 +89,7 @@ def test_any_results_count_value_is_told(rsps, value):
     with pytest.warns(LangChainDeprecationWarning, match="results_count no longer does"):
         result = BrightDataSERP().invoke({"query": "pizza", "results_count": value})
 
-    assert result == RESULTS
+    assert result == RETURNED
 
 
 def test_a_refused_call_is_not_also_warned():

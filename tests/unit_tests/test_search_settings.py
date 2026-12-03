@@ -18,6 +18,8 @@ from langchain_brightdata import BrightDataSERP, _utilities
 
 REQUEST_URL = "https://api.brightdata.com/request"
 RESULTS = json.dumps({"general": {}, "organic": [{"link": "https://brightdata.com/"}]})
+# What the tool returns for that reply: the results, and the names of the parts left out.
+RETURNED = json.dumps({"organic": [{"link": "https://brightdata.com/"}], "omitted": ["general"]})
 BLOCKED = (
     "This query recently failed and cannot be attempted at this time. Please try again "
     "later, after a minimum of {seconds} seconds."
@@ -83,20 +85,21 @@ def test_a_plain_call_is_google_us_english_parsed(rsps):
     assert sent(rsps)["url"] == "https://www.google.com/search?q=pizza&gl=us&hl=en&brd_json=1"
 
 
-def test_raw_html_is_asked_for_on_the_tool_or_in_the_call(rsps):
+def test_raw_html_is_asked_for_on_the_tool_and_never_in_the_call(rsps):
     rsps.add(responses.POST, REQUEST_URL, body="<html>results</html>", status=200)
 
     BrightDataSERP(parse_results=False).invoke({"query": "pizza"})
-    BrightDataSERP().invoke({"query": "pizza", "parse_results": False})
+    refused = BrightDataSERP().invoke({"query": "pizza", "parse_results": False})
 
     assert "brd_json" not in sent(rsps, 0)["url"]
-    assert "brd_json" not in sent(rsps, 1)["url"]
+    assert "parse_results cannot be set in a search call" in refused
+    assert len(rsps.calls) == 1
 
 
 def test_the_model_is_offered_no_default_that_would_override_the_tool():
     properties = BrightDataSERP().args_schema.model_json_schema()["properties"]
 
-    for name in ("search_engine", "country", "language", "parse_results"):
+    for name in ("search_engine", "country", "language", "search_type", "device_type", "start"):
         assert properties[name].get("default") is None, name
 
 
@@ -117,7 +120,7 @@ def test_a_block_of_15_seconds_is_waited_out_and_tried_again(rsps, waits):
     rsps.add(responses.POST, REQUEST_URL, **blocked(15))
     rsps.add(responses.POST, REQUEST_URL, body=RESULTS, status=200)
 
-    assert BrightDataSERP().invoke({"query": "pizza"}) == RESULTS
+    assert BrightDataSERP().invoke({"query": "pizza"}) == RETURNED
     assert waits == [15]
 
 
@@ -157,13 +160,13 @@ def test_a_parsed_reply_with_only_the_page_frame_is_an_error(rsps):
 def test_a_reply_with_any_result_part_is_returned(rsps, reply):
     rsps.add(responses.POST, REQUEST_URL, body=json.dumps(reply), status=200)
 
-    assert BrightDataSERP().invoke({"query": "pizza"}) == json.dumps(reply)
+    assert BrightDataSERP(response_format="full").invoke({"query": "pizza"}) == json.dumps(reply)
 
 
 def test_raw_html_is_never_read_for_results(rsps):
     rsps.add(responses.POST, REQUEST_URL, body='{"general": {}}', status=200)
 
-    assert BrightDataSERP().invoke({"query": "pizza", "parse_results": False}) == '{"general": {}}'
+    assert BrightDataSERP(parse_results=False).invoke({"query": "pizza"}) == '{"general": {}}'
 
 
 # --- values the tool cannot send -------------------------------------------------------

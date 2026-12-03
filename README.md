@@ -105,6 +105,31 @@ results = serp.invoke({
     "language": "de",
     "search_type": "nws"
 })
+
+# The next page: pass the next_start value of the reply
+page_2 = serp.invoke({"query": "latest AI research", "start": 10})
+```
+
+The reply is JSON text that holds the results only, each with its `title`, `link` and `description`:
+
+```json
+{
+  "organic": [
+    {"link": "https://example.com/", "title": "Example", "description": "What the page says."}
+  ],
+  "next_start": 10,
+  "omitted": ["general", "input", "navigation", "pagination", "related"]
+}
+```
+
+- `organic` holds every result of the page. A shopping, news, image or jobs search returns its results in the same list and the same shape. A product has no description of its own, so its description is its price and shop.
+- `next_start` is the search engine's own start of the next page. Pass it as `start` to get that page. It is left out when there is no next page.
+- `omitted` names the parts of Bright Data's page that were left out, such as `popular_products`, `knowledge` or `ai_overview`.
+
+To get Bright Data's whole parsed page instead, unchanged, create the tool with `response_format="full"`. That page holds embedded images and can be very large: a Google shopping search has come back as more than a million characters.
+
+```python
+serp = BrightDataSERP(response_format="full")
 ```
 
 #### Parameters
@@ -117,7 +142,21 @@ results = serp.invoke({
 | `language` | str | `"en"` | Language code. Google only in practice: Bing answers in the language of the country |
 | `search_type` | str | `None` | Google only. `None` (web), `"isch"` (images), `"shop"`, `"nws"` (news), `"jobs"` |
 | `device_type` | str | `None` | `None` (desktop), `"mobile"`, `"ios"`, `"android"` |
-| `parse_results` | bool | `True` | Structured JSON. `False` returns the raw HTML page |
+| `start` | int | `None` | Where the page of results starts: the `next_start` value of the previous reply |
+
+These can be set when the tool is created, as the default for every search, or in a search call. The settings below are set when the tool is created only. A search call, and so the model, cannot change them:
+
+| Setting | Type | Default | Description |
+|---------|------|---------|-------------|
+| `response_format` | str | `"concise"` | `"concise"`: the results only. `"full"`: Bright Data's whole parsed page, unchanged |
+| `parse_results` | bool | `True` | Parsed results. `False` returns the raw HTML page |
+| `zone` | str | `"serp"` | The SERP API zone to search through |
+
+**Changed in the next release**
+
+- The default reply is now concise: the results only, each with its title, link and description. Before, the tool returned Bright Data's whole parsed page. Create the tool with `response_format="full"` to get that page back, unchanged.
+- `parse_results` is no longer an input of a search call. Set it when the tool is created: `BrightDataSERP(parse_results=False)`. A call that still passes it is refused with a message that says so.
+- `start` is a new input. It pages through the results.
 
 Each search returns about 10 results. `results_count` no longer does anything, because Google and Bing stopped letting a request choose the number of results. It is still accepted so existing code keeps working, and will be removed in 0.4.0.
 
