@@ -11,6 +11,7 @@ each followed by one line that says where it ends and how to read on.
 import asyncio
 import copy
 import json
+import pickle
 import re
 import sys
 import threading
@@ -420,6 +421,20 @@ def test_a_copied_tool_starts_with_no_pages(rsps):
     copied = copy.deepcopy(fetch)
 
     assert len(fetch._held) == 1 and len(copied._held) == 0
+
+
+@pytest.mark.parametrize("settings", [{}, {"format": "markdown"}, {"format": "html"}])
+def test_a_tool_can_be_pickled_and_starts_with_no_pages(rsps, settings):
+    page = PAGES["wiki"]
+    serve(rsps, page["markdown"], page_html=page["markdown"])
+    fetch = tool(**settings)
+    fetch.invoke({"url": page["url"]})
+
+    back = pickle.loads(pickle.dumps(fetch))
+
+    assert len(fetch._held) == 1 and len(back._held) == 0
+    assert back.args_schema is fetch.args_schema and back.format == fetch.format
+    assert list(back.args) == list(fetch.args)
 
 
 def test_a_short_page_is_not_held(rsps):

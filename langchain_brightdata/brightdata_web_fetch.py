@@ -3,7 +3,6 @@
 import threading
 import time
 from collections import OrderedDict
-from functools import lru_cache
 from typing import Any, Callable, Literal, Optional, Tuple, Type, get_args
 from urllib.parse import urldefrag
 
@@ -60,8 +59,7 @@ class BrightDataWebFetchFixedFormatInput(BaseModel):
     start: Optional[int] = Field(default=0, description=_START)
 
 
-@lru_cache(maxsize=None)
-def _fixed_format_input(fixed: str) -> Type[BaseModel]:
+def _fixed_format_input(fixed: str, name: str) -> Type[BaseModel]:
     """The input of a tool that always returns `fixed`. The model is offered no format,
     and an input that asks for another one is refused instead of being dropped."""
 
@@ -77,9 +75,18 @@ def _fixed_format_input(fixed: str) -> Type[BaseModel]:
                 )
             return data
 
-    FixedFormatInput.__name__ = FixedFormatInput.__qualname__ = "BrightDataWebFetchFixedFormatInput"
+    FixedFormatInput.__name__ = FixedFormatInput.__qualname__ = name
     FixedFormatInput.__doc__ = BrightDataWebFetchFixedFormatInput.__doc__
     return FixedFormatInput
+
+
+# One input class for each format, each under its own name in this module, so a tool
+# that holds one can be pickled. The names do not say the format: a model that is
+# offered no choice is not shown one either.
+_FIXED_FORMAT_INPUTS = {}
+for _number, _format in enumerate(get_args(PageFormat)):
+    _name = f"_FixedFormatInput{_number}"
+    _FIXED_FORMAT_INPUTS[_format] = globals()[_name] = _fixed_format_input(_format, _name)
 
 
 class _HeldPages:
@@ -267,9 +274,9 @@ class BrightDataWebFetch(BaseTool):
             "args_schema" not in kwargs
             and fields["args_schema"].default is BrightDataWebFetchInput
             and isinstance(fixed, str)
-            and fixed in get_args(PageFormat)
+            and fixed in _FIXED_FORMAT_INPUTS
         ):
-            kwargs["args_schema"] = _fixed_format_input(fixed)
+            kwargs["args_schema"] = _FIXED_FORMAT_INPUTS[fixed]
 
         super().__init__(**kwargs)
 
