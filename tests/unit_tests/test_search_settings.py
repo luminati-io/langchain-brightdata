@@ -92,7 +92,7 @@ def test_raw_html_is_asked_for_on_the_tool_and_never_in_the_call(rsps):
     refused = BrightDataSERP().invoke({"query": "pizza", "parse_results": False})
 
     assert "brd_json" not in sent(rsps, 0)["url"]
-    assert "parse_results cannot be set in a search call" in refused
+    assert refused.startswith("parse_results=False cannot be set in a search call")
     assert len(rsps.calls) == 1
 
 

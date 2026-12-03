@@ -157,7 +157,7 @@ Every parameter above except `query` and `start` can also be set when the tool i
 **Changed in the next release**
 
 - The default reply is now concise: the results only, each with its title, link and description. Before, the tool returned Bright Data's whole parsed page. Create the tool with `reply_format="full"` to get that page back, unchanged.
-- `parse_results` is no longer an input of a search call. Set it when the tool is created: `BrightDataSERP(parse_results=False)`. A call that still passes it is refused with a message that says so.
+- `parse_results` is no longer an input of a search call, and the model is not offered it. Set it when the tool is created: `BrightDataSERP(parse_results=False)`. A call that still passes the value the tool follows anyway, such as `{"query": "...", "parse_results": True}` (the way to get JSON in 0.2.0), still works and gets a deprecation warning. A call that passes the other value is refused with a message that names the setting.
 - `start` is a new input. It pages through the results.
 
 Each search returns about 10 results. `results_count` no longer does anything, because Google and Bing stopped letting a request choose the number of results. It is still accepted so existing code keeps working, and will be removed in 0.4.0.

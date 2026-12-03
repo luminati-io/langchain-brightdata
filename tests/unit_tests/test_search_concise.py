@@ -12,6 +12,7 @@ The replies served here are real recordings, see tests/fixtures/serp/README.md.
 """
 
 import json
+import warnings
 from pathlib import Path
 
 import pytest
@@ -89,6 +90,10 @@ def strings(value):
 def typed_items(page, part):
     section = page[part]
     return section["items"] if isinstance(section, dict) else section
+
+
+def one_sentence(text):
+    return text.endswith(".") and ". " not in text and "\n" not in text
 
 
 # --- full: the whole page, unchanged ---------------------------------------------------
@@ -389,13 +394,63 @@ def test_the_model_can_page_and_cannot_choose_raw_html_or_the_whole_page():
     assert "title, link and description" in tool.description and "next_start" in tool.description
 
 
-def test_parse_results_in_a_call_is_refused_with_what_to_do_instead(rsps):
-    tool = BrightDataSERP()
+# --- parse_results in a call: the 0.2.0 way to ask for JSON ----------------------------
 
-    for value in (False, True):
-        output = tool.invoke({"query": "pizza", "parse_results": value})
-        assert "parse_results cannot be set in a search call" in output
-        assert "BrightDataSERP(parse_results=False)" in output
+PARSED = json.dumps({"general": {}, "organic": [{"link": "https://a.example/", "title": "A"}]})
+HTML = "<html><body>results</body></html>"
+
+
+@pytest.mark.parametrize("on_tool, body", [(True, PARSED), (False, HTML)])
+def test_parse_results_in_a_call_that_the_tool_follows_anyway_is_ignored_with_one_warning(
+    rsps, on_tool, body
+):
+    rsps.add(responses.POST, REQUEST_URL, body=body, status=200)
+    tool = BrightDataSERP(parse_results=on_tool)
+    expected = tool.invoke({"query": "pizza"})
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        output = tool.invoke({"query": "pizza", "parse_results": on_tool})
+
+    told = [w for w in caught if "parse_results" in str(w.message)]
+    assert len(told) == 1 and issubclass(told[0].category, DeprecationWarning)
+    assert "parse_results in a search call is deprecated and ignored" in str(told[0].message)
+    # The warning names the line that made the call, not a line inside a library.
+    assert told[0].filename == __file__
+    assert output == expected
+    assert ("brd_json=1" in sent_params(rsps, 1)) == on_tool
+
+
+def test_the_documented_0_2_0_call_still_returns_json(rsps):
+    rsps.add(responses.POST, REQUEST_URL, body=PARSED, status=200)
+
+    with pytest.warns(DeprecationWarning, match="parse_results in a search call"):
+        output = BrightDataSERP().invoke({"query": "pizza", "parse_results": True})
+
+    assert json.loads(output)["organic"] == [{"link": "https://a.example/", "title": "A"}]
+
+
+@pytest.mark.parametrize("on_tool", [True, False])
+def test_parse_results_in_a_call_that_the_tool_would_not_follow_is_refused_in_one_sentence(
+    rsps, on_tool
+):
+    tool = BrightDataSERP(parse_results=on_tool)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        output = tool.invoke({"query": "pizza", "parse_results": not on_tool})
+
+    asked, setting = not on_tool, f"BrightDataSERP(parse_results={not on_tool})"
+    assert output.startswith(f"parse_results={asked} cannot be set in a search call")
+    assert output.endswith(f"create the tool with {setting}.") and one_sentence(output)
+    assert len(rsps.calls) == 0
+    assert not [w for w in caught if "parse_results" in str(w.message)]
+
+
+def test_a_parse_results_value_that_is_not_true_or_false_is_refused(rsps):
+    output = BrightDataSERP().invoke({"query": "pizza", "parse_results": "maybe"})
+
+    assert output.startswith('parse_results="maybe" cannot be set in a search call')
     assert len(rsps.calls) == 0
 
 

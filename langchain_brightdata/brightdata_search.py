@@ -1,11 +1,13 @@
 import json
+import warnings
 from typing import Any, Dict, List, Literal, Optional, Type
 
+from langchain_core._api import LangChainDeprecationWarning
 from langchain_core.callbacks import (
     CallbackManagerForToolRun,
 )
 from langchain_core.tools import BaseTool, ToolException
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError, model_validator
 
 from ._utilities import BrightDataSERPAPIWrapper, warn_results_count
 
@@ -33,11 +35,38 @@ def _holds_no_results(reply: Any) -> bool:
 
 
 # Raw HTML is a whole page, far too large for a model to read, so the model cannot ask
-# for it. It stays a setting of the tool.
-PARSE_IN_CALL = (
-    "parse_results cannot be set in a search call. Set it once when creating the tool: "
-    "BrightDataSERP(parse_results=False)."
-)
+# for it. parse_results stays a setting of the tool. In 0.2.0 it was also an input of a
+# search call, and invoke({"query": ..., "parse_results": True}) was the documented way to
+# get JSON. Such a call still works when the value is what the tool does anyway.
+_BOOL = TypeAdapter(bool)
+
+
+def _parse_results_in_call(value: Any, on_tool: bool) -> None:
+    """Refuse a parse_results value in a call that the tool would not follow. Warn, once,
+    about one that it would: the value is ignored either way."""
+    try:
+        asked = _BOOL.validate_python(value)
+    except ValidationError:
+        asked = None
+    does = "parsed results" if on_tool else "raw HTML"
+    if asked != on_tool:
+        shown = value if isinstance(value, bool) else json.dumps(value, default=str)[:50]
+        other = "raw HTML" if on_tool else "parsed results"
+        raise ToolException(
+            f"parse_results={shown} cannot be set in a search call, because this tool "
+            f"returns {does}: to get {other}, create the tool with "
+            f"BrightDataSERP(parse_results={not on_tool})."
+        )
+    # For a direct invoke() the stack level points at the calling line, as for
+    # results_count.
+    warnings.warn(
+        f"parse_results in a search call is deprecated and ignored: this tool already "
+        f"returns {does}. Remove it from the call. It is set when the tool is created: "
+        f"BrightDataSERP(parse_results={on_tool}).",
+        LangChainDeprecationWarning,
+        stacklevel=5,
+    )
+
 
 # What a concise reply keeps of each result.
 _RESULT_FIELDS = ("link", "title", "description")
@@ -142,8 +171,6 @@ class BrightDataSERPInput(BaseModel):
         # refused earlier, in BrightDataSERP._to_args_and_kwargs.
         if isinstance(data, dict) and data.get("zone") is not None:
             raise ValueError(ZONE_IN_CALL)
-        if isinstance(data, dict) and data.get("parse_results") is not None:
-            raise ValueError(PARSE_IN_CALL)
         return data
 
     # The settings below default to None here, so a call that leaves one out gets the
@@ -282,17 +309,23 @@ class BrightDataSERP(BaseTool):
         # Refused here, before validation, so it reaches the model as readable text
         # like this tool's other errors. A validation error raised by the input
         # schema as a whole arrives blank on some agent executors.
-        if isinstance(tool_input, dict) and tool_input.get("zone") is not None:
-            raise ToolException(ZONE_IN_CALL)
-        if isinstance(tool_input, dict) and tool_input.get("parse_results") is not None:
-            # No longer an input. Refused, not dropped: a call that asked for raw HTML
-            # must not get parsed results without being told.
-            raise ToolException(PARSE_IN_CALL)
-        if isinstance(tool_input, dict) and tool_input.get("results_count") is not None:
-            # Still accepted, and it does nothing: say so instead of dropping it silently.
-            # For a direct invoke() the stack level points at the calling line. Through
-            # run(), async calls, batch or an agent it points at library code.
-            warn_results_count(stacklevel=5)
+        if isinstance(tool_input, dict):
+            if tool_input.get("zone") is not None:
+                raise ToolException(ZONE_IN_CALL)
+            if "parse_results" in tool_input:
+                # Not an input any more, and not in the schema. A value that matches the
+                # tool is ignored with a warning; one that does not is refused, so a call
+                # that asked for raw HTML never gets parsed results without being told.
+                asked = tool_input["parse_results"]
+                tool_input = {k: v for k, v in tool_input.items() if k != "parse_results"}
+                if asked is not None:
+                    _parse_results_in_call(asked, self.parse_results)
+            if tool_input.get("results_count") is not None:
+                # Still accepted, and it does nothing: say so instead of dropping it
+                # silently. For a direct invoke() the stack level points at the calling
+                # line. Through run(), async calls, batch or an agent it points at
+                # library code.
+                warn_results_count(stacklevel=5)
         return super()._to_args_and_kwargs(tool_input, *args, **kwargs)
 
     def _run(
