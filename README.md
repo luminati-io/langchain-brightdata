@@ -122,8 +122,10 @@ The reply is JSON text that holds the results only, each with its `title`, `link
 }
 ```
 
-- `organic` holds every result of the page. A shopping, news, image or jobs search returns its results in the same list and the same shape. A product has no description of its own, so its description is its price and shop.
+- `organic` holds every result of the page. A shopping, news or image search returns its results in the same list and the same shape. A product has no description of its own, so its description is its price and shop.
+- A jobs search returns a web page today, because Bright Data drops Google's jobs parameter (seen on 2026-12-03). The page's box of jobs, when it has one, comes first in `organic`.
 - `next_start` is the search engine's own start of the next page. Pass it as `start` to get that page. It is left out when there is no next page.
+- On Google shopping and image searches, `next_start` is Google's start of page 2 (10), not a count of items: page 1 holds about 40 products, or 50 to 100 images. Checked live on 2026-12-03: page 2 repeated 3 of its 40 products and none of its 100 images, and named no next page, so its reply has no `next_start`.
 - `omitted` names the parts of Bright Data's page that were left out, such as `popular_products`, `knowledge` or `ai_overview`.
 
 To get Bright Data's whole parsed page instead, unchanged, create the tool with `response_format="full"`. That page holds embedded images and can be very large: a Google shopping search has come back as more than a million characters.

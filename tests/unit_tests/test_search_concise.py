@@ -23,20 +23,23 @@ REQUEST_URL = "https://api.brightdata.com/request"
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "serp"
 KEY = "fake-key-for-tests"
 
-# file -> (the search engine, the search type, the part that holds the results)
+# file -> (the search engine, the search type, the part that holds the results,
+#          the next_start the tool returns)
 RECORDED = {
-    "google-products.json": ("google", None, "organic"),
-    "google-web.json": ("google", None, "organic"),
-    "google-page2.json": ("google", None, "organic"),
-    "bing-web.json": ("bing", None, "organic"),
-    "bing-page2.json": ("bing", None, "organic"),
-    "google-shop.json": ("google", "shop", "shopping"),
-    "google-isch.json": ("google", "isch", "images"),
-    "google-nws.json": ("google", "nws", "news"),
-    "google-jobs.json": ("google", "jobs", "jobs"),
+    "google-products.json": ("google", None, "organic", 10),
+    "google-web.json": ("google", None, "organic", 10),
+    "google-page2.json": ("google", None, "organic", 20),
+    "bing-web.json": ("bing", None, "organic", 11),
+    "bing-page2.json": ("bing", None, "organic", 25),
+    "google-shop.json": ("google", "shop", "shopping", 10),
+    "google-shop-page2.json": ("google", "shop", "shopping", None),
+    "google-isch.json": ("google", "isch", "images", 10),
+    "google-isch-page2.json": ("google", "isch", "images", None),
+    "google-nws.json": ("google", "nws", "news", 10),
+    "google-web-jobs-box.json": ("google", "jobs", "jobs", 10),
 }
-WEB = [name for name, (_, kind, _) in RECORDED.items() if kind is None]
-TYPED = [name for name, (_, kind, _) in RECORDED.items() if kind is not None]
+WEB = [name for name, (_, kind, _, _) in RECORDED.items() if kind is None]
+TYPED = [name for name, (_, kind, _, _) in RECORDED.items() if kind is not None]
 RESULT_KEYS = {"link", "title", "description"}
 
 
@@ -53,7 +56,7 @@ def rsps():
 
 def search(rsps, name, **settings):
     """What the tool returns for the recorded reply `name`."""
-    engine, kind, _ = RECORDED[name]
+    engine, kind, _, _ = RECORDED[name]
     rsps.add(
         responses.POST,
         REQUEST_URL,
@@ -122,7 +125,8 @@ def test_a_response_format_that_does_not_exist_is_refused_when_the_tool_is_creat
 def test_concise_holds_the_results_the_next_start_and_what_was_omitted_only(rsps, name):
     reply = json.loads(search(rsps, name))
 
-    assert set(reply) == {"organic", "next_start", "omitted"}
+    expected = {"organic", "omitted"} | ({"next_start"} if RECORDED[name][3] else set())
+    assert set(reply) == expected
     assert reply["organic"], "no results"
     for result in reply["organic"]:
         assert set(result) <= RESULT_KEYS
@@ -184,7 +188,8 @@ def test_omitted_names_every_part_that_was_left_out(rsps, name):
     omitted = json.loads(search(rsps, name))["omitted"]
 
     assert omitted == [key for key in page if key not in ("organic", part)]
-    assert "general" in omitted and "pagination" in omitted
+    assert "general" in omitted
+    assert ("pagination" in omitted) == ("pagination" in page)
 
 
 def test_the_products_of_a_web_search_are_omitted_and_named(rsps):
@@ -232,7 +237,7 @@ def test_a_product_is_described_by_its_price_and_shop(rsps):
 
 
 def test_news_and_jobs_keep_their_own_description_and_an_image_gets_its_source(rsps):
-    for name, part in (("google-nws.json", "news"), ("google-jobs.json", "jobs")):
+    for name, part in (("google-nws.json", "news"), ("google-web-jobs-box.json", "jobs")):
         items = typed_items(json.loads(body_of(name)), part)
         results = json.loads(search(rsps, name))["organic"]
         for result, item in zip(results, items):
@@ -243,13 +248,18 @@ def test_news_and_jobs_keep_their_own_description_and_an_image_gets_its_source(r
     assert [result["description"] for result in results] == [item["source"] for item in images]
 
 
-def test_a_jobs_page_returns_its_listings_then_its_web_results(rsps):
-    page = json.loads(body_of("google-jobs.json"))
+def test_a_jobs_search_returns_a_web_page_and_its_jobs_box_comes_first(rsps):
+    page = json.loads(body_of("google-web-jobs-box.json"))
+    # What search_type="jobs" gets today: Bright Data drops Google's jobs parameter
+    # (ibp=htl;jobs), so the reply is a web search page with a box of jobs in it.
+    assert page["general"]["search_type"] == "text"
+    assert "ibp" not in page["input"]["original_url"]
 
-    results = json.loads(search(rsps, "google-jobs.json"))["organic"]
+    results = json.loads(search(rsps, "google-web-jobs-box.json"))["organic"]
 
-    listings = len(page["jobs"]["items"])
-    assert [r["link"] for r in results[listings:]] == [item["link"] for item in page["organic"]]
+    jobs = page["jobs"]["items"]
+    assert [r["link"] for r in results] == [i["link"] for i in jobs + page["organic"]]
+    assert len(jobs) == 3
 
 
 def test_the_images_of_a_web_search_are_not_results(rsps):
@@ -267,7 +277,10 @@ def test_the_images_of_a_web_search_are_not_results(rsps):
 def test_next_start_is_the_value_the_engine_gave(rsps, name):
     page = json.loads(body_of(name))
 
-    assert json.loads(search(rsps, name))["next_start"] == page["pagination"]["next_page_start"]
+    reply = json.loads(search(rsps, name))
+
+    assert reply.get("next_start") == page.get("pagination", {}).get("next_page_start")
+    assert reply.get("next_start") == RECORDED[name][3]
 
 
 def test_next_start_is_never_worked_out(rsps):
@@ -275,6 +288,41 @@ def test_next_start_is_never_worked_out(rsps):
     assert json.loads(search(rsps, "bing-web.json"))["next_start"] == 11
     assert json.loads(search(rsps, "bing-page2.json"))["next_start"] == 25
     assert json.loads(search(rsps, "google-page2.json"))["next_start"] == 20
+
+
+def test_next_start_on_a_shopping_page_leads_to_other_products(rsps):
+    # Checked live on 2026-12-03. Page 1 holds 40 products and says 10: Google's own
+    # page 2, not a count of items. That page held 40 products, 3 of them from page 1
+    # (the same catalogue id), and named no next page.
+    first = json.loads(body_of("google-shop.json"))
+    second = json.loads(body_of("google-shop-page2.json"))
+    one = json.loads(search(rsps, "google-shop.json"))
+    two = json.loads(search(rsps, "google-shop-page2.json"))
+
+    assert one["next_start"] == 10
+    assert second["input"]["original_url"].endswith("&udm=28&start=10")
+    cids = {item["cid"] for item in first["shopping"]}
+    assert sum(item.get("cid") in cids for item in second["shopping"]) == 3
+    links = {result["link"] for result in one["organic"]}
+    assert sum(result["link"] in links for result in two["organic"]) == 2
+    assert len(two["organic"]) == 40 and "next_start" not in two
+
+
+def test_next_start_on_an_image_page_leads_to_other_images(rsps):
+    # Checked live on 2026-12-03. Page 1 holds 50 images and says 10. That page held 100
+    # images, none of them from page 1, and named no next page.
+    first = json.loads(body_of("google-isch.json"))
+    second = json.loads(body_of("google-isch-page2.json"))
+    one = json.loads(search(rsps, "google-isch.json"))
+    two = json.loads(search(rsps, "google-isch-page2.json"))
+
+    assert one["next_start"] == 10
+    assert second["input"]["original_url"].endswith("&udm=2&start=10")
+    images = {item["original_image"] for item in first["images"]}
+    assert not any(item["original_image"] in images for item in second["images"])
+    links = {result["link"] for result in one["organic"]}
+    assert not any(result["link"] in links for result in two["organic"])
+    assert len(two["organic"]) == 100 and "next_start" not in two
 
 
 def test_a_page_with_no_next_page_has_no_next_start(rsps):

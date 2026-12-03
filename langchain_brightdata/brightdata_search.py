@@ -42,8 +42,9 @@ PARSE_IN_CALL = (
 # What a concise reply keeps of each result.
 _RESULT_FIELDS = ("link", "title", "description")
 # search_type -> the part of Bright Data's parsed page that holds that search's results.
-# Names read from recorded replies on 2026-12-03. A jobs page holds its listings under
-# "items", and web results in "organic" as well.
+# Names read from recorded replies on 2026-12-03. "jobs": a jobs search returns a web page
+# today, because Bright Data drops Google's jobs parameter (seen on 2026-12-03: its
+# input.original_url has no "ibp"). Its jobs box, when it has one, is "jobs.items".
 _TYPED_RESULTS = {"shop": "shopping", "nws": "news", "isch": "images", "jobs": "jobs"}
 
 
@@ -225,7 +226,7 @@ class BrightDataSERP(BaseTool):
       text: ``{"organic": [{"link", "title", "description"}, ...], "next_start": 10,
       "omitted": [...]}``. Every result is kept. ``next_start`` is the value to pass as
       ``start`` for the next page, and ``omitted`` names the parts of the page that were
-      left out. A shopping, news, image or jobs search returns its results in the same
+      left out. A shopping, news or image search returns its results in the same
       shape. ``"full"`` returns Bright Data's whole parsed page, unchanged: it can be
       over a million characters for a shopping search.
     - ``parse_results``: ``False`` returns the raw HTML page instead of parsed results.
