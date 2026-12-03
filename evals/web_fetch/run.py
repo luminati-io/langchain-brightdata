@@ -130,8 +130,14 @@ def make_run(run: Dict[str, Any], key: str) -> Dict[str, Any]:
     limit = None
     try:
         run_key = run["key"] if "key" in run else key
-        created = {} if run_key is None else {"bright_data_api_key": run_key}
-        if run["mode"] == "created":
+        created: Dict[str, Any] = {} if run_key is None else {"bright_data_api_key": run_key}
+        # Every page is read whole (max_chars=None): the grader compares the reply with
+        # the page Bright Data sent, and the judge reads all of it. Reading a long page
+        # in parts is covered offline, in tests/unit_tests/test_web_fetch_parts.py.
+        created["max_chars"] = None
+        # The page source is a developer's choice, made when the tool is created: a
+        # model can only ask for markdown or text.
+        if run["mode"] == "created" or (run["expect"] == "page" and run["format"] == "html"):
             tool = BrightDataWebFetch(format=run["format"], **created)
             asked = {"url": run["url"]}
         else:

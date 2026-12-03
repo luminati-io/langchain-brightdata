@@ -135,8 +135,35 @@ fetch = BrightDataWebFetch()
 # Markdown by default
 content = fetch.invoke({"url": "https://example.com"})
 
-# Plain text or the page source
+# Plain text
 content = fetch.invoke({"url": "https://example.com", "format": "text"})
+```
+
+A model can ask for markdown or plain text. The page source is far larger than the page a person reads, so only a developer can choose it, when creating the tool:
+
+```python
+fetch = BrightDataWebFetch(format="html")
+```
+
+A tool created with `format` always returns that format, and the model is not offered a choice.
+
+#### Long pages
+
+A page is never changed, cleaned or summarised. A page of up to 40,000 characters comes back whole, exactly as Bright Data sent it. A longer page comes in parts: each part is a slice of the page, cut on a line break, followed by one line that says where it ends and how to read on:
+
+```
+[Page continues: this is characters 0 to 39,812 of 173,602. To read on, call again with the same url and start=39812.]
+```
+
+The model then calls the tool again with that `start`. The last part ends with `[End of page: this is characters 159,404 to 173,602 of 173,602. The page is complete.]`. The parts, put together in order without those lines, are the page.
+
+Reading the next part sends no new request: the tool keeps the last 5 long pages it read in memory for 10 minutes, so a part is cut from the same text as the one before it and the page is not paid for twice. When a page is no longer held, it is read again. A call without `start` always reads the page anew.
+
+To change the size of a part, or to get every page whole whatever its size, set `max_chars` when creating the tool:
+
+```python
+fetch = BrightDataWebFetch(max_chars=100000)
+fetch = BrightDataWebFetch(max_chars=None)
 ```
 
 A page that cannot be read comes back as an error, never as page content. The error names the URL and carries what Bright Data replied, as it was sent:
@@ -161,7 +188,10 @@ Bright Data answers "still working" only after about a minute, so a limit under 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `url` | str | required | Full URL of the page to read |
-| `format` | str | `"markdown"` | `"markdown"`, `"text"` (plain text) or `"html"` (page source) |
+| `format` | str | `"markdown"` | `"markdown"` or `"text"` (plain text). `"html"` (page source) only when creating the tool |
+| `start` | int | `0` | Where to read from in a long page: the value the previous part gave |
+
+Set when creating the tool, never by the model: `format`, `max_chars` (characters in one part, default `40000`, `None` for no limit) and `timeout`.
 
 `BrightDataUnlocker` was removed. Use `BrightDataWebFetch` instead.
 

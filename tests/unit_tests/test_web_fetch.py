@@ -5,6 +5,7 @@ RECORD copies the fields Bright Data returned for https://example.com on
 
 Slow pages (a 202 reply, and no reply at all) are in test_web_fetch_slow_page.py.
 Pages that cannot be read are in test_web_fetch_errors.py.
+Long pages, which come in parts, are in test_web_fetch_parts.py.
 """
 
 import json
@@ -66,12 +67,22 @@ def test_sends_the_fetch_api_request_and_returns_markdown(rsps):
 
 @pytest.mark.parametrize(
     "format, expected",
-    [("markdown", MARKDOWN), ("text", RECORD["html2text"]), ("html", RECORD["page_html"])],
+    [("markdown", MARKDOWN), ("text", RECORD["html2text"])],
 )
 def test_each_format_returns_its_field(rsps, format, expected):
     reply(rsps, [RECORD])
 
     assert BrightDataWebFetch().invoke({"url": PAGE, "format": format}) == expected
+
+
+@pytest.mark.parametrize(
+    "format, expected",
+    [("markdown", MARKDOWN), ("text", RECORD["html2text"]), ("html", RECORD["page_html"])],
+)
+def test_each_format_can_be_set_on_the_tool(rsps, format, expected):
+    reply(rsps, [RECORD])
+
+    assert BrightDataWebFetch(format=format).invoke({"url": PAGE}) == expected
 
 
 def test_format_set_on_the_tool_is_the_default(rsps):
@@ -106,4 +117,4 @@ def test_wrapper_raises_so_developers_can_catch(rsps):
 def test_the_model_cannot_set_account_settings():
     fields = BrightDataWebFetch().get_input_schema().model_fields
 
-    assert list(fields) == ["url", "format"]
+    assert list(fields) == ["url", "format", "start"]

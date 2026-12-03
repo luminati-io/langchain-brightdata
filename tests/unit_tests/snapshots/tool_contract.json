@@ -18,10 +18,11 @@
     },
     "BrightDataWebFetch": {
       "name": "brightdata_web_fetch",
-      "description": "Read one web page and return its content as markdown, including pages that block ordinary requests. Use it when you have a URL and need what the page says. Input is the page URL.",
+      "description": "Read one web page and return its content as markdown, including pages that block ordinary requests. Use it when you have a URL and need what the page says. Input is the page URL. A long page comes in parts: each part ends with a line that gives the start value to pass to read the next part.",
       "args": {
         "url": "The full URL of the page to read, starting with https://",
-        "format": "How to return the page: \"markdown\" (default, best for reading), \"text\" (plain text) or \"html\" (the page source)."
+        "format": "How to return the page: \"markdown\" (default, best for reading) or \"text\" (plain text).",
+        "start": "To read the next part of a long page, pass the start value the previous reply gave."
       },
       "required": [
         "url"
