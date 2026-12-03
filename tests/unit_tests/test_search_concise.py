@@ -276,8 +276,8 @@ def test_news_and_jobs_keep_their_own_description_and_an_image_gets_its_source(r
 
 def test_a_jobs_search_returns_a_web_page_and_its_jobs_box_comes_first(rsps):
     page = json.loads(body_of("google-web-jobs-box.json"))
-    # What search_type="jobs" gets today: Bright Data drops Google's jobs parameter
-    # (ibp=htl;jobs), so the reply is a web search page with a box of jobs in it.
+    # What search_type="jobs" gets today: the reply's input.original_url has no ibp (the
+    # tool sends ibp=htl;jobs unencoded), so it is a web search page with a box of jobs in it.
     assert page["general"]["search_type"] == "text"
     assert "ibp" not in page["input"]["original_url"]
 

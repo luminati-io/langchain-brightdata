@@ -77,8 +77,8 @@ def _parse_results_in_call(value: Any, on_tool: bool) -> None:
 _RESULT_FIELDS = ("link", "title", "description")
 # search_type -> the part of Bright Data's parsed page that holds that search's results.
 # Names read from recorded replies on 2026-12-03. "jobs": a jobs search returns a web page
-# today, because Bright Data drops Google's jobs parameter (seen on 2026-12-03: its
-# input.original_url has no "ibp"). Its jobs box, when it has one, is "jobs.items".
+# today: the reply's input.original_url has no "ibp" (the tool sends ibp=htl;jobs
+# unencoded; seen on 2026-12-03). Its jobs box, when it has one, is "jobs.items".
 _TYPED_RESULTS = {"shop": "shopping", "nws": "news", "isch": "images", "jobs": "jobs"}
 # The parts only a page of search results has. A JSON reply with none of them, or with an
 # "error" part, is not a page of results.
