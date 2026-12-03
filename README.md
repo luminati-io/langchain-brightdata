@@ -139,22 +139,17 @@ content = fetch.invoke({"url": "https://example.com"})
 content = fetch.invoke({"url": "https://example.com", "format": "text"})
 ```
 
-A page that cannot be read comes back as an error, never as page content. The error names the URL and carries what Bright Data replied, as it was sent:
+If a page cannot be read, you get an error that names the URL and the reason:
 
 ```
 Could not read https://example.com/missing: The navigation resulted in a dead page (404 status code) (dead_page)
-Could not read https://example.com (Bright Data replied: HTTP 401: Invalid credentials).
 ```
 
-Most pages come back in a few seconds. A slow page is waited for up to 120 seconds; then the error carries Bright Data's last reply. To change the limit, set it when creating the tool:
+Most pages come back in a few seconds. The tool waits up to 120 seconds for a slow page. To change that:
 
 ```python
 fetch = BrightDataWebFetch(timeout=180)
 ```
-
-If Bright Data answers HTTP 502 (a server error on its side), the tool asks once more.
-
-Bright Data answers "still working" only after about a minute, so a limit under 75 seconds leaves no time to follow a slow page. No request is sent after the limit; one that is already on its way can end a moment later.
 
 #### Parameters
 
