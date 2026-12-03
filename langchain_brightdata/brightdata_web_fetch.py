@@ -19,7 +19,7 @@ ReadingFormat = Literal["markdown", "text"]
 # Characters of the page in one reply, unless the tool is created with another number.
 MAX_CHARS = 40000
 # A long page is held in memory so its next part needs no second request: at most
-# this many pages for each tool, each for this many seconds.
+# this many pages for each tool, each for this many seconds after it was last read.
 HELD_PAGES = 5
 HELD_SECONDS = 600
 
@@ -54,7 +54,8 @@ class BrightDataWebFetchFixedFormatInput(BaseModel):
 class _HeldPages:
     """The last few long pages one tool read, so a next part is cut from the same text.
 
-    Bounded by count (the page read longest ago goes first) and by age. Nothing is
+    Bounded by count (the page read longest ago goes first) and by age (the time since
+    a page was last read, so a page that is being read part by part stays). Nothing is
     shared between tools, and nothing is written to disk.
     """
 
@@ -71,6 +72,8 @@ class _HeldPages:
             if self.clock() - held[0] > HELD_SECONDS:
                 del self._pages[key]
                 return None
+            self._pages[key] = (self.clock(), held[1])
+            self._pages.move_to_end(key)
             return held[1]
 
     def put(self, key: Tuple[str, str], page: str) -> None:
@@ -207,9 +210,12 @@ class BrightDataWebFetch(BaseTool):
     ) -> str:
         """Read the page at `url`, or the part of it that begins at `start`."""
         start = start or 0
-        if start < 0:
-            raise ToolException(f'start must be 0 or more. Got "{start}".')
         key = (url, format or self.format)
+        if start < 0:
+            # Refused before any request. The length is known only for a page that is held.
+            held = self._held.get(key)
+            length = "" if held is None else f": {url} is {len(held):,} characters long"
+            raise ToolException(f'start must be 0 or more{length}. Got "{start}".')
         # A next part is cut from the page as it was first read. A read from the top
         # always asks Bright Data, so the page is never older than the call.
         page = self._held.get(key) if start else None

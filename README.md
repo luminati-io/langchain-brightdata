@@ -157,7 +157,7 @@ A page is never changed, cleaned or summarised. A page of up to 40,000 character
 
 The model then calls the tool again with that `start`. The last part ends with `[End of page: this is characters 159,404 to 173,602 of 173,602. The page is complete.]`. The parts, put together in order without those lines, are the page.
 
-Reading the next part sends no new request: the tool keeps the last 5 long pages it read in memory for 10 minutes, so a part is cut from the same text as the one before it and the page is not paid for twice. When a page is no longer held, it is read again. A call without `start` always reads the page anew.
+Reading the next part sends no new request: the tool keeps the last 5 long pages it read in memory, each for 10 minutes after it was last read, so a part is cut from the same text as the one before it and the page is not paid for twice. When a page is no longer held, it is read again. A call without `start` always reads the page anew.
 
 To change the size of a part, or to get every page whole whatever its size, set `max_chars` when creating the tool:
 

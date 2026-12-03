@@ -314,11 +314,14 @@ def test_a_page_held_too_long_is_fetched_again(rsps):
     fetch._held.clock = lambda: now[0]
 
     first = fetch.invoke({"url": page["url"]})
-    now[0] += web_fetch.HELD_SECONDS - 1
-    fetch.invoke({"url": page["url"], "start": split(first)[4]})
+    # Each read of a part keeps the page: the age counts from the last read, so a page
+    # that takes many calls to read is not lost on the way.
+    for _ in range(5):
+        now[0] += web_fetch.HELD_SECONDS - 1
+        fetch.invoke({"url": page["url"], "start": split(first)[4]})
     assert len(rsps.calls) == 1
 
-    now[0] += 2
+    now[0] += web_fetch.HELD_SECONDS + 1
     second = fetch.invoke({"url": page["url"], "start": split(first)[4]})
 
     assert len(rsps.calls) == 2
@@ -346,6 +349,26 @@ def test_only_the_last_few_pages_are_held(rsps):
     assert len(rsps.calls) == sent + 1
     assert split(second)[0] == text[split(second)[1] : split(second)[2]]
     assert len(fetch._held) == web_fetch.HELD_PAGES
+
+
+def test_a_page_that_is_being_read_is_not_the_one_dropped(rsps):
+    text = PAGES["wiki"]["markdown"]
+    for _ in range(web_fetch.HELD_PAGES + 1):
+        serve(rsps, text)
+    fetch = tool()
+    urls = [f"https://example.com/{n}" for n in range(web_fetch.HELD_PAGES + 1)]
+
+    first = fetch.invoke({"url": urls[0]})
+    for url in urls[1:-1]:
+        fetch.invoke({"url": url})
+    second = fetch.invoke({"url": urls[0], "start": split(first)[4]})
+    fetch.invoke({"url": urls[-1]})  # one page too many: the second url goes, not the first
+    sent = len(rsps.calls)
+
+    fetch.invoke({"url": urls[0], "start": split(second)[4]})
+
+    assert len(rsps.calls) == sent == web_fetch.HELD_PAGES + 1
+    assert fetch._held.get((urls[1], "markdown")) is None
 
 
 def test_each_format_of_a_page_is_held_on_its_own(rsps):
@@ -402,6 +425,20 @@ def test_a_negative_start_is_refused_before_any_request(rsps):
 
     assert reply == 'start must be 0 or more. Got "-5".'
     assert len(rsps.calls) == 0
+
+
+def test_a_negative_start_names_the_length_of_a_page_that_is_held(rsps):
+    page = PAGES["wiki"]
+    serve(rsps, page["markdown"])
+    fetch = tool()
+    fetch.invoke({"url": page["url"]})
+
+    reply = fetch.invoke({"url": page["url"], "start": -5})
+
+    assert reply == (
+        f"start must be 0 or more: {page['url']} is 110,000 characters long. Got \"-5\"."
+    )
+    assert len(rsps.calls) == 1
 
 
 @pytest.mark.parametrize("start", [110000, 110001, 9999999])
