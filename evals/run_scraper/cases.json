@@ -1,0 +1,139 @@
+{
+  "_note": "Cases of the paid live check of BrightDataRunScraper (python -m evals.run_scraper.live_check). \"args\" is what the tool is called with. \"bills_at_most\" is the number of records the case is expected to be billed for: it is not a cap Bright Data keeps to, so the check fails a case that Bright Data serves more records. \"expect\" holds the checks: status, count_min and count_max, fields that must be in every record and not empty, error_code of the first failed row, error_says (text the refusal must hold), and the bounds seconds_under and chars_under. \"slow\": true marks the case that is expected to answer \"running\" first.",
+  "pickup_wait_seconds": 30,
+  "pickup_max_seconds": 300,
+  "cases": [
+    {
+      "name": "linkedin company, two fields",
+      "args": {
+        "scraper": "gd_l1vikfnt1wgvvqz95w/collect_by_url",
+        "params": {"url": "https://www.linkedin.com/company/bright-data"},
+        "fields": ["name", "followers"]
+      },
+      "bills_at_most": 1,
+      "expect": {
+        "status": "done",
+        "count_min": 1,
+        "count_max": 1,
+        "fields": ["name", "followers"],
+        "seconds_under": 90,
+        "chars_under": 2000
+      }
+    },
+    {
+      "name": "linkedin company, bare id, whole record",
+      "args": {
+        "scraper": "gd_l1vikfnt1wgvvqz95w",
+        "params": {"url": "https://www.linkedin.com/company/bright-data"}
+      },
+      "bills_at_most": 1,
+      "expect": {
+        "status": "done",
+        "count_min": 1,
+        "count_max": 1,
+        "fields": ["name", "website"],
+        "seconds_under": 90,
+        "chars_under": 80000
+      }
+    },
+    {
+      "name": "amazon keyword, limit 3",
+      "args": {
+        "scraper": "gd_l7q7dkf244hwjntr0/discover_by_keyword",
+        "params": {"keyword": "usb c cable"},
+        "limit": 3,
+        "fields": ["title", "asin", "final_price"]
+      },
+      "bills_at_most": 3,
+      "expect": {
+        "status": "done",
+        "count_min": 1,
+        "count_max": 3,
+        "fields": ["title", "asin"],
+        "seconds_under": 400,
+        "chars_under": 5000
+      }
+    },
+    {
+      "name": "walmart keyword and domain, limit 2",
+      "args": {
+        "scraper": "gd_l95fol7l1ru6rlo116/discover_by_keyword",
+        "params": {"keyword": "coca cola 12 pack", "domain": "https://www.walmart.com"},
+        "limit": 2,
+        "fields": ["product_name", "final_price", "url"]
+      },
+      "bills_at_most": 2,
+      "expect": {
+        "status": "done",
+        "count_min": 1,
+        "count_max": 2,
+        "fields": ["product_name", "url"],
+        "seconds_under": 400,
+        "chars_under": 5000
+      }
+    },
+    {
+      "name": "amazon keyword, limit 10 (slow)",
+      "slow": true,
+      "args": {
+        "scraper": "gd_l7q7dkf244hwjntr0/discover_by_keyword",
+        "params": {"keyword": "mechanical keyboard"},
+        "limit": 10,
+        "fields": ["title", "asin"]
+      },
+      "bills_at_most": 10,
+      "expect": {
+        "status": "done",
+        "count_min": 1,
+        "count_max": 10,
+        "fields": ["title", "asin"],
+        "seconds_under": 400,
+        "chars_under": 10000
+      }
+    },
+    {
+      "name": "amazon dead product page",
+      "args": {
+        "scraper": "gd_l7q7dkf244hwjntr0/collect_by_url",
+        "params": {"url": "https://www.amazon.com/dp/B08L5TNJHG"}
+      },
+      "bills_at_most": 0,
+      "expect": {
+        "status": "failed",
+        "count_min": 0,
+        "count_max": 0,
+        "error_code": "dead_page",
+        "seconds_under": 90,
+        "chars_under": 1000
+      }
+    },
+    {
+      "name": "walmart keyword without domain is refused",
+      "args": {
+        "scraper": "gd_l95fol7l1ru6rlo116/discover_by_keyword",
+        "params": {"keyword": "coca cola 12 pack"},
+        "limit": 2
+      },
+      "bills_at_most": 0,
+      "expect": {
+        "error_says": "discover_by_keyword needs: domain.",
+        "seconds_under": 30,
+        "chars_under": 400
+      }
+    },
+    {
+      "name": "unknown field name is refused",
+      "args": {
+        "scraper": "gd_l1vikfnt1wgvvqz95w/collect_by_url",
+        "params": {"url": "https://www.linkedin.com/company/bright-data"},
+        "fields": ["name", "no_such_field_zz"]
+      },
+      "bills_at_most": 0,
+      "expect": {
+        "error_says": "fields names a field that",
+        "seconds_under": 30,
+        "chars_under": 600
+      }
+    }
+  ]
+}

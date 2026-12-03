@@ -207,7 +207,7 @@ Set when creating the tool, never by the model: `format`, `max_chars` (character
 
 ### BrightDataSearchScrapers
 
-Find the ready-made Bright Data scraper for a site, and the inputs it needs. It only finds scrapers. It does not run them. It reads Bright Data's public scraper catalogue, so it needs no API key and sends none.
+Find the ready-made Bright Data scraper for a site, the inputs it needs and the fields it returns. It only finds scrapers. It does not run them. It reads Bright Data's public scraper catalogue, so it needs no API key and sends none.
 
 ```python
 from langchain_brightdata import BrightDataSearchScrapers
@@ -216,15 +216,87 @@ search_scrapers = BrightDataSearchScrapers()
 found = search_scrapers.invoke({"query": "amazon products", "limit": 1})
 ```
 
-Use 1 to 3 simple keywords: a site name and a data type. The answer is one JSON string, best match first (shortened here to one of the five methods):
+Use 1 to 3 simple keywords: a site name and a data type. Successful answers are one JSON string, best match first; errors are a plain sentence. Here one is shortened to the first 6 of the 107 field names and one of the five options:
 
 ```json
-{"query": "amazon products", "results": [{"id": "gd_l7q7dkf244hwjntr0", "name": "Amazon products", "site": "amazon.com", "methods": [{"method": "collect_by_url", "required": ["url"], "optional": 5}]}], "unmatched_words": []}
+{"query": "amazon products", "results": [{"name": "Amazon products", "site": "amazon.com", "returns": ["title", "seller_name", "brand", "description", "initial_price", "currency"], "options": [{"scraper": "gd_l7q7dkf244hwjntr0/discover_by_keyword", "params": ["keyword"], "optional": ["zipcode", "all_variations"]}]}], "unmatched_words": []}
 ```
 
-Each method lists its required inputs by name and counts the optional ones. `unmatched_words` holds the query words that no scraper mentions. A misspelled site name is repaired and reported, as `"corrections": {"linkedn": "linkedin"}`. A pasted URL or domain is searched by its site name.
+Each scraper has one option per way of collecting. `scraper` is what `BrightDataRunScraper` takes, `params` names the inputs that option needs, and `optional` names the ones it also accepts. `returns` names every field of the scraper's records, names only, in the catalogue's order; these are the names `fields` of `BrightDataRunScraper` takes. A field named in `returns` can be missing or empty in a record. When the methods of a scraper list different fields, those of `collect_by_url` are shown. `unmatched_words` holds the query words that no scraper mentions. A misspelled site name is repaired and reported, as `"corrections": {"linkedn": "linkedin"}`. A pasted URL or domain is searched by its site name.
 
-When there is something to say, a `note` comes right after `query`, before the results: no match, a word no scraper mentions, a corrected spelling, or inputs that could not be loaded (`required` is then `null`). `limit` is 1 to 10, default 5. The catalogue and the inputs of each returned scraper are kept in memory for 24 hours, so a repeated search sends no request. Loading inputs stops after 20 seconds in one search.
+When there is something to say, a `note` comes right after `query`, before the results: no match, a word no scraper mentions, a corrected spelling, or inputs that could not be loaded (`params` is then `null`). `limit` is 1 to 10, default 5.
+
+The first search downloads the full catalogue, [scrapers-full.json](https://docs.brightdata.com/scrapers-full.json) (one gzipped request of about 0.5 MB), and keeps the names it needs in memory for 24 hours, so a repeated search sends no request. If that file cannot be loaded, an earlier copy is used, and the next try comes 5 minutes later. With no copy at all, the short list (scrapers.json) and one details file per returned scraper stand in; loading those details stops after 20 seconds in one search.
+
+---
+
+### BrightDataRunScraper
+
+Run a ready-made scraper and get its records. Search first, then run: copy the `scraper` of the option you want, and give a value for each name in its `params` (when `params` is `[]`, for at least one name in its `optional`). To keep only some fields, take their names from the `returns` of the search result.
+
+```python
+import json
+
+from langchain_brightdata import BrightDataRunScraper, BrightDataSearchScrapers
+
+found = json.loads(BrightDataSearchScrapers().invoke({"query": "walmart products"}))
+options = found["results"][0]["options"]
+option = next(o for o in options if o["scraper"].endswith("/discover_by_keyword"))
+# {"scraper": "gd_l95fol7l1ru6rlo116/discover_by_keyword", "params": ["keyword", "domain"], "optional": ["all_variations"]}
+
+run_scraper = BrightDataRunScraper()
+answer = run_scraper.invoke({
+    "scraper": option["scraper"],
+    "params": {"keyword": "coca cola 12 pack", "domain": "https://www.walmart.com"},
+    "limit": 3,
+    "fields": ["product_name", "final_price", "url"],
+})
+```
+
+Successful answers are one JSON string; refusals and errors are a plain sentence. A successful answer:
+
+```json
+{"scraper": "gd_l95fol7l1ru6rlo116/discover_by_keyword", "status": "done", "note": "Returned 3 records, the limit. More may exist. A new run that asks for more is billed again.", "count": 3, "records": [{"product_name": "...", "final_price": 0, "url": "..."}]}
+```
+
+`status` is one of three:
+
+- `done`: the records are in `records`.
+- `running`: the job needs more time. The tool waits for a slow job, up to `wait_seconds` in one call, and answers `running` only when that time is used up. The answer holds a `job_id`. Call the tool again with it, and that call waits again: `run_scraper.invoke({"job_id": "sd_...", "limit": 3, "fields": [...]})`. Picking a job up is free.
+- `failed`: no record came back. `note` or `errors` says why.
+
+A page that could not be read is listed in `errors` as `{"input", "code", "message"}`, for example with the code `dead_page`. It is never among the records. A page that Bright Data stopped before reading it (`aborted_page`) is only mentioned in `note` when other records came back.
+
+`scraper` in the answer has the form the input takes, `<dataset_id>/<method>`. An answer to a `job_id` has it when the same tool started the job; for a job started elsewhere it is left out, and the note says when the limit may have capped the records.
+
+Records have the same shape whether they come at once or with a `job_id`. Bright Data adds `discovery_input` (the input of a discover run, the same in every record) to each record; it is left out unless `fields` names it.
+
+Bright Data bills the Web Scraper API per record. So the request that starts a run is sent once and never retried, one call takes one input, and `params` that hold no value (empty, or only `None`, blank text and empty lists or objects) are refused before anything is sent. A request that Bright Data refuses (a missing input, an unknown scraper, an unknown field) comes back as a sentence that names what to change, and nothing is run. For an unknown field the sentence lists the fields the scraper returns, when a `BrightDataSearchScrapers` in the same process loaded the full catalogue in the last 24 hours.
+
+`limit` works in two ways. For a `discover_by_` method it is sent to Bright Data, which collects and bills that many records at most. For `collect_by_url` Bright Data collects every record of the URL, and `limit` only trims the answer: when it left records out, `note` says so, and that getting them takes a new run, which is billed again. An answer that holds a `job_id` is different: calling again with that `job_id` and a higher `limit` (up to `max_limit`) is free.
+
+#### Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `scraper` | str | none | `<dataset_id>/<method>`, as `BrightDataSearchScrapers` returns it. A dataset id alone means `collect_by_url` |
+| `params` | dict | none | The inputs of that option, by name. One input per call |
+| `limit` | int | `default_limit` | The most records to return. For `discover_by_` methods also the most Bright Data collects; for `collect_by_url` it only trims the answer |
+| `fields` | list of str | all | Keep only these fields of each record, by their top-level names. The search result's `returns` names them |
+| `job_id` | str | none | Pick up a job that was still running. Give it alone: with `scraper` or `params` the call is refused |
+
+Set these when creating the tool: `default_limit` (10), `max_limit` (1000, a higher `limit` is refused) and `wait_seconds` (120, how long one call waits for a slow job; 0 answers `running` at once). Every record comes back whole: the answer is never cut to a length, so use `limit` and `fields` to keep it small.
+
+#### Strict tool calling
+
+`params` is a free-form object, and a strict tool schema cannot carry one: LangChain turns it into an object that allows no keys, so the model cannot start a run. Do not bind this tool with `strict=True`. `create_agent(model, tools, response_format=Schema)` turns strict on by itself for OpenAI chat models, so pass the schema as a `ToolStrategy` there:
+
+```python
+from langchain.agents import create_agent
+from langchain.agents.structured_output import ToolStrategy
+
+agent = create_agent(model, [BrightDataSearchScrapers(), BrightDataRunScraper()], response_format=ToolStrategy(Answer))
+```
 
 ---
 

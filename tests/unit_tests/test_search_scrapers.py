@@ -1,13 +1,23 @@
 """BrightDataSearchScrapers searches the public scraper catalogue. It needs no API key.
 
-The catalogues here are small and hand-written, and some dataset ids are made up.
-AMAZON_DETAILS copies the input names Bright Data listed for gd_l7q7dkf244hwjntr0 on
-2026-12-02, without the output fields.
+The tool reads the full catalogue, scrapers-full.json. The tests of that path use
+tests/fixtures/search_scrapers/scrapers-full.json: seven real entries of the file,
+downloaded on 2026-12-02, with the sample records (sample_input, sample_output) blanked.
+A catalogue for one test is made of copies of those entries, under another id, name or
+domain where the test needs it.
+
+When the full catalogue cannot be loaded, the short list (scrapers.json) and one details
+file per result stand in. The ranking tests and the tests of that path use small
+hand-written short lists, and some dataset ids are made up. AMAZON_DETAILS copies the
+input names Bright Data listed for gd_l7q7dkf244hwjntr0 on 2026-12-02, with one output
+field.
 """
 
 import asyncio
+import copy
 import json
 import sys
+from pathlib import Path
 
 import pytest
 import requests
@@ -18,8 +28,11 @@ from pydantic import ValidationError
 from langchain_brightdata import BrightDataSearchScrapers, brightdata_search_scrapers
 from langchain_brightdata._scraper_search import search_catalogue
 
+FULL_URL = "https://docs.brightdata.com/scrapers-full.json"
 CATALOGUE_URL = "https://docs.brightdata.com/scrapers.json"
 DAY = 24 * 60 * 60
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "search_scrapers" / "scrapers-full.json"
+RECORDED = json.loads(FIXTURE.read_text("utf-8"))
 
 
 def details_url(dataset_id):
@@ -113,8 +126,9 @@ def rsps():
         yield mock
 
 
-def serve(rsps, catalogue=CATALOGUE, details=None):
-    """Serve the catalogue and a details file for each of its scrapers."""
+def serve(rsps, catalogue=CATALOGUE, details=None, full_failure=None):
+    """The full catalogue fails, so serve the short list and a details file per scraper."""
+    rsps.add(responses.GET, FULL_URL, **(full_failure or {"status": 503}))
     rsps.add(responses.GET, CATALOGUE_URL, json={"count": len(catalogue), "scrapers": catalogue})
     for entry in catalogue:
         body = (details or {}).get(entry["dataset_id"]) or url_only(entry)
@@ -127,6 +141,11 @@ def find(tool, query, **more):
 
 def urls(rsps):
     return [call.request.url for call in rsps.calls]
+
+
+def asked(rsps):
+    """The requests sent, but those for the full catalogue."""
+    return [url for url in urls(rsps) if url != FULL_URL]
 
 
 # The ranking: search_catalogue, with no network at all.
@@ -430,11 +449,33 @@ def test_entries_that_are_not_objects_are_skipped():
     assert search_catalogue(["junk", None, WALMART], "walmart")["results"] == [WALMART]
 
 
-# The tool.
+# The tool, on the full catalogue.
+
+AMAZON_ID = "gd_l7q7dkf244hwjntr0"
+REVIEWS_ID = "gd_le8e811kzy4ggddlq"
+WALMART_ID = "gd_l95fol7l1ru6rlo116"
+ZILLOW_ID = "gd_lxu1cz9r88uiqsosl"  # its one method lists exactly 10 output fields
+APP_STORE_ID = "gd_m734msue16e0adkbit"  # its one method lists exactly 11
 
 
-def test_returns_compact_json_with_the_inputs_of_each_method(rsps):
-    serve(rsps, details={AMAZON["dataset_id"]: AMAZON_DETAILS})
+def recorded(dataset_id, **changes):
+    """A copy of a recorded entry of the full catalogue, with `changes` made to it."""
+    entry = copy.deepcopy(next(item for item in RECORDED if item["id"] == dataset_id))
+    entry.update(changes)
+    return entry
+
+
+def outputs(entry, method="collect_by_url"):
+    """The output field names a method of a recorded entry lists, in the file's order."""
+    return [item["name"] for item in entry["scrapers"][method]["output_fields"]]
+
+
+def serve_full(rsps, entries=None):
+    rsps.add(responses.GET, FULL_URL, json=RECORDED if entries is None else entries)
+
+
+def test_returns_compact_json_with_the_fields_and_one_option_per_method(rsps):
+    serve_full(rsps)
 
     text = BrightDataSearchScrapers().invoke({"query": "amazon products"})
 
@@ -444,37 +485,216 @@ def test_returns_compact_json_with_the_inputs_of_each_method(rsps):
     assert list(reply) == ["query", "results", "unmatched_words"]
     assert reply["query"] == "amazon products"
     assert reply["unmatched_words"] == []
+    amazon = "gd_l7q7dkf244hwjntr0"
+    # "scraper" and "params" are what BrightDataRunScraper takes, and so are the names in
+    # "returns", for its "fields": all 107 of them. No id and no method apart.
     assert reply["results"][0] == {
-        "id": "gd_l7q7dkf244hwjntr0",
         "name": "Amazon products",
         "site": "amazon.com",
-        "methods": [
-            {"method": "collect_by_url", "required": ["url"], "optional": 5},
-            {"method": "discover_by_best_sellers_url", "required": ["category_url"], "optional": 3},
-            {"method": "discover_by_category_url", "required": ["url"], "optional": 3},
-            {"method": "discover_by_keyword", "required": ["keyword"], "optional": 2},
+        "returns": outputs(recorded(amazon)),
+        "options": [
+            {
+                "scraper": f"{amazon}/collect_by_url",
+                "params": ["url"],
+                "optional": ["asin", "origin_url", "zipcode", "language", "all_variations"],
+            },
+            {
+                "scraper": f"{amazon}/discover_by_best_sellers_url",
+                "params": ["category_url"],
+                "optional": ["collect_child_categories", "zipcode", "all_variations"],
+            },
+            {
+                "scraper": f"{amazon}/discover_by_category_url",
+                "params": ["url"],
+                "optional": ["sort_by", "zipcode", "all_variation"],
+            },
+            {
+                "scraper": f"{amazon}/discover_by_keyword",
+                "params": ["keyword"],
+                "optional": ["zipcode", "all_variations"],
+            },
             # No required input is an empty list. null means "not known".
-            {"method": "discover_by_upc", "required": [], "optional": 3},
+            {
+                "scraper": f"{amazon}/discover_by_upc",
+                "params": [],
+                "optional": ["upc", "zipcode", "all_variations"],
+            },
         ],
     }
 
 
-def test_details_are_fetched_only_for_the_returned_hits(rsps):
-    serve(rsps)
+def test_a_search_is_one_gzipped_request_for_the_full_catalogue(rsps):
+    serve_full(rsps)
 
-    reply = find(BrightDataSearchScrapers(), "amazon", limit=2)
+    reply = find(BrightDataSearchScrapers(), "amazon")
 
-    assert [hit["id"] for hit in reply["results"]] == [AMAZON["dataset_id"], REVIEWS["dataset_id"]]
-    assert urls(rsps) == [
-        CATALOGUE_URL,
-        details_url(AMAZON["dataset_id"]),
-        details_url(REVIEWS["dataset_id"]),
+    assert len(reply["results"]) == 3
+    assert urls(rsps) == [FULL_URL]
+    request = rsps.calls[0].request
+    assert request.headers["Accept-Encoding"] == "gzip"
+    assert request.req_kwargs["timeout"] == 30
+
+
+def test_returns_names_every_output_field_in_the_file_order(rsps):
+    serve_full(rsps)
+
+    hit = find(BrightDataSearchScrapers(), "amazon reviews")["results"][0]
+
+    fields = outputs(recorded(REVIEWS_ID))
+    assert hit["name"] == "Amazon Reviews" and len(fields) == 27
+    assert hit["returns"] == fields
+    assert hit["returns"][:3] == ["url", "product_name", "product_rating"]
+
+
+@pytest.mark.parametrize(
+    "dataset_id, count",
+    [(ZILLOW_ID, 10), (APP_STORE_ID, 11), (REVIEWS_ID, 27), (WALMART_ID, 102), (AMAZON_ID, 107)],
+)
+def test_returns_is_never_cut(rsps, dataset_id, count):
+    serve_full(rsps)
+
+    hit = find(BrightDataSearchScrapers(), dataset_id)["results"][0]
+
+    assert hit["returns"] == outputs(recorded(dataset_id))
+    assert len(hit["returns"]) == count
+    # Names only: no "... N more" and no descriptions or types.
+    assert all(isinstance(name, str) and not name.startswith("...") for name in hit["returns"])
+
+
+def test_returns_shows_the_names_a_task_needs_far_down_the_list(rsps):
+    serve_full(rsps)
+    tool = BrightDataSearchScrapers()
+
+    amazon = find(tool, AMAZON_ID)["results"][0]["returns"]
+    walmart = find(tool, WALMART_ID)["results"][0]["returns"]
+
+    # final_price is the 37th field of Amazon products. initial_price is the list price.
+    assert amazon.index("final_price") == 36
+    assert "initial_price" in amazon
+    # Walmart products names its product "product_name". There is no "name".
+    assert "product_name" in walmart and "name" not in walmart
+
+
+def test_when_the_methods_list_different_fields_collect_by_url_decides(rsps):
+    entry = recorded(AMAZON_ID)
+    # The discover methods list only a few fields. collect_by_url is put last here, so
+    # it decides by its name, not by its place.
+    assert outputs(entry, "discover_by_keyword") != outputs(entry)
+    entry["scrapers"]["collect_by_url"] = entry["scrapers"].pop("collect_by_url")
+    serve_full(rsps, [entry])
+
+    hit = find(BrightDataSearchScrapers(), AMAZON_ID)["results"][0]
+
+    assert hit["options"][-1]["scraper"] == f"{AMAZON_ID}/collect_by_url"
+    assert hit["returns"] == outputs(entry)
+
+
+def test_with_no_collect_by_url_the_first_method_that_lists_fields_decides(rsps):
+    entry = recorded(AMAZON_ID)
+    del entry["scrapers"]["collect_by_url"]
+    entry["scraper_type"].remove("collect_by_url")
+    entry["scrapers"]["discover_by_best_sellers_url"]["output_fields"] = []
+    serve_full(rsps, [entry])
+
+    hit = find(BrightDataSearchScrapers(), AMAZON_ID)["results"][0]
+
+    assert hit["returns"] == outputs(entry, "discover_by_category_url")
+
+
+def test_returns_is_null_when_no_method_lists_a_field(rsps):
+    entry = recorded(REVIEWS_ID)
+    del entry["scrapers"]["collect_by_url"]["output_fields"]
+    serve_full(rsps, [entry])
+
+    hit = find(BrightDataSearchScrapers(), "amazon reviews")["results"][0]
+
+    assert hit["returns"] is None
+    assert hit["options"][0]["params"] == ["url"]
+
+
+def test_the_full_catalogue_ranks_as_the_short_list_does(rsps):
+    # The same scrapers as scrapers.json lists them: the same ids, names, sites, methods.
+    short = [scraper(e["id"], e["name"], e["domain"], list(e["scrapers"])) for e in RECORDED]
+    serve_full(rsps)
+    tool = BrightDataSearchScrapers()
+
+    for query in ("amazon", "amazon products", "walmart", "reviews", "price", "apple store"):
+        expected = [entry["dataset_id"] for entry in search_catalogue(short, query, 10)["results"]]
+        hits = find(tool, query, limit=10)["results"]
+        assert [hit["options"][0]["scraper"].split("/")[0] for hit in hits] == expected, query
+
+
+def test_the_options_keep_the_order_of_the_short_list(rsps):
+    # "scraper_type" lists the methods of Amazon products in another order. The keys of
+    # "scrapers" have the order scrapers.json has.
+    assert recorded(AMAZON_ID)["scraper_type"] != list(AMAZON_METHODS)
+    serve_full(rsps)
+
+    hit = find(BrightDataSearchScrapers(), AMAZON_ID)["results"][0]
+
+    assert [option["scraper"] for option in hit["options"]] == [
+        f"{AMAZON_ID}/{method}" for method in AMAZON_METHODS
     ]
 
 
+def test_a_method_only_scraper_type_names_is_an_option_with_unknown_inputs(rsps):
+    entry = recorded(REVIEWS_ID)
+    entry["scraper_type"].append("discover_by_keyword")
+    serve_full(rsps, [entry])
+
+    reply = find(BrightDataSearchScrapers(), "amazon reviews")
+
+    assert reply["results"][0]["options"][1] == {
+        "scraper": f"{REVIEWS_ID}/discover_by_keyword",
+        "params": None,
+        "optional": None,
+    }
+    assert REVIEWS_ID in reply["note"]
+
+
+def test_only_the_names_of_inputs_and_outputs_are_kept_in_memory():
+    entry, methods = brightdata_search_scrapers._from_full(recorded(AMAZON_ID))
+
+    assert entry == {
+        "dataset_id": AMAZON_ID,
+        "name": "Amazon products",
+        "domain": "amazon.com",
+        "collection_methods": list(AMAZON_METHODS),
+    }
+    assert list(methods) == list(AMAZON_METHODS)
+    for method in methods.values():
+        assert set(method) == {"input_schema", "output_fields"}
+        assert all(set(item) == {"name", "required"} for item in method["input_schema"])
+        assert all(set(item) == {"name"} for item in method["output_fields"])
+
+
+def test_a_name_keeps_its_spaces_for_the_ranking_and_the_result_tidies_them(rsps):
+    assert brightdata_search_scrapers._from_full(recorded(WALMART_ID))[0]["name"] == (
+        "Walmart - products "
+    )
+    serve_full(rsps)
+
+    hit = find(BrightDataSearchScrapers(), "walmart")["results"][0]
+
+    assert hit["name"] == "Walmart - products"
+    assert hit["returns"] == outputs(recorded(WALMART_ID))
+
+
+def test_entries_that_cannot_be_used_are_skipped(rsps):
+    junk = ["junk", None, {"id": 5, "name": "Walmart x"}, {"id": "gd_x", "name": None}]
+    serve_full(rsps, junk + [recorded(WALMART_ID)])
+
+    reply = find(BrightDataSearchScrapers(), "walmart")
+
+    assert [hit["name"] for hit in reply["results"]] == ["Walmart - products"]
+    assert urls(rsps) == [FULL_URL]
+
+
 def test_the_default_limit_of_the_tool_is_five(rsps):
-    many = [scraper(f"gd_{n}", f"Shop {n}", "shop.com") for n in range(12)]
-    serve(rsps, many)
+    many = [
+        recorded(REVIEWS_ID, id=f"gd_{n}", name=f"Shop {n}", domain="shop.com") for n in range(12)
+    ]
+    serve_full(rsps, many)
     tool = BrightDataSearchScrapers()
 
     assert len(find(tool, "shop")["results"]) == 5
@@ -498,67 +718,8 @@ def test_the_model_sees_only_query_and_limit():
     assert fields["limit"].default == 5
 
 
-@pytest.mark.parametrize(
-    "failure",
-    [
-        {"status": 500, "body": "oops"},
-        {"status": 404, "json": {"error": "not found"}},
-        {"status": 200, "body": "<html>not json</html>"},
-        {"status": 200, "json": ["not", "an", "object"]},
-        {"status": 200, "json": {"id": "gd_l95fol7l1ru6rlo116"}},
-        {"body": requests.exceptions.ConnectTimeout("timed out")},
-    ],
-)
-def test_a_failed_details_fetch_still_returns_the_hit(rsps, failure):
-    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [WALMART, AMAZON]})
-    rsps.add(responses.GET, details_url(WALMART["dataset_id"]), **failure)
-    rsps.add(responses.GET, details_url(AMAZON["dataset_id"]), json=AMAZON_DETAILS)
-
-    reply = find(BrightDataSearchScrapers(), "products")
-
-    amazon, walmart = reply["results"]
-    assert amazon["methods"][0] == {"method": "collect_by_url", "required": ["url"], "optional": 5}
-    assert walmart == {
-        "id": "gd_l95fol7l1ru6rlo116",
-        "name": "Walmart products",
-        "site": "walmart.com",
-        "methods": [{"method": "collect_by_url", "required": None, "optional": None}],
-    }
-    assert "gd_l95fol7l1ru6rlo116" in reply["note"]
-    assert '"required" is null' in reply["note"]
-    assert AMAZON["dataset_id"] not in reply["note"]
-
-
-def test_a_method_the_details_file_lacks_is_marked_unknown(rsps):
-    partial = {"collection_methods": {"collect_by_url": {"input_schema": [field("url", True)]}}}
-    serve(rsps, details={AMAZON["dataset_id"]: partial})
-
-    reply = find(BrightDataSearchScrapers(), "gd_l7q7dkf244hwjntr0")
-
-    methods = reply["results"][0]["methods"]
-    assert methods[0] == {"method": "collect_by_url", "required": ["url"], "optional": 0}
-    assert methods[1] == {
-        "method": "discover_by_best_sellers_url",
-        "required": None,
-        "optional": None,
-    }
-    assert "gd_l7q7dkf244hwjntr0" in reply["note"]
-
-
-def test_an_id_that_is_not_plain_is_never_put_in_an_address(rsps):
-    odd = scraper("gd_x/../../secret", "Odd shop", "odd.com")
-    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [odd]})
-
-    reply = find(BrightDataSearchScrapers(), "odd")
-
-    assert reply["results"][0]["methods"] == [
-        {"method": "collect_by_url", "required": None, "optional": None}
-    ]
-    assert urls(rsps) == [CATALOGUE_URL]
-
-
 def test_no_match_returns_no_results_and_says_what_to_try(rsps):
-    serve(rsps)
+    serve_full(rsps)
 
     reply = find(BrightDataSearchScrapers(), "best myspace scraper")
 
@@ -567,33 +728,23 @@ def test_no_match_returns_no_results_and_says_what_to_try(rsps):
     assert reply["unmatched_words"] == ["best", "myspace"]
     assert "1 to 3 simple keywords" in reply["note"]
     assert "site name" in reply["note"]
-    assert urls(rsps) == [CATALOGUE_URL]
+    assert urls(rsps) == [FULL_URL]
 
 
 def test_unmatched_words_are_listed_and_results_still_come_back(rsps):
-    serve(rsps)
+    serve_full(rsps)
 
     reply = find(BrightDataSearchScrapers(), "walmart profiles")
 
-    assert [hit["name"] for hit in reply["results"]] == ["Walmart products"]
+    assert [hit["name"] for hit in reply["results"]] == ["Walmart - products"]
     assert reply["unmatched_words"] == ["profiles"]
     assert reply["note"] == (
         'No scraper mentions "profiles". The results fit the other words only.'
     )
 
 
-def test_unmatched_words_and_a_details_failure_share_the_note(rsps):
-    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [WALMART]})
-    rsps.add(responses.GET, details_url(WALMART["dataset_id"]), status=503)
-
-    note = find(BrightDataSearchScrapers(), "walmart profiles")["note"]
-
-    assert 'No scraper mentions "profiles".' in note
-    assert "could not be loaded for gd_l95fol7l1ru6rlo116" in note
-
-
 def test_there_is_no_note_when_there_is_nothing_to_say(rsps):
-    serve(rsps)
+    serve_full(rsps)
 
     assert "note" not in find(BrightDataSearchScrapers(), "walmart")
 
@@ -610,7 +761,7 @@ def test_creating_the_tool_sends_no_request(rsps):
 
 def test_the_tool_needs_no_api_key(rsps, monkeypatch):
     monkeypatch.delenv("BRIGHT_DATA_API_KEY")
-    serve(rsps)
+    serve_full(rsps)
 
     assert find(BrightDataSearchScrapers(), "walmart")["results"][0]["site"] == "walmart.com"
 
@@ -618,30 +769,28 @@ def test_the_tool_needs_no_api_key(rsps, monkeypatch):
 def test_the_catalogue_is_loaded_on_the_first_search_and_reused_for_24_hours(rsps, monkeypatch):
     clock = {"now": 1000.0}
     monkeypatch.setattr(brightdata_search_scrapers, "_now", lambda: clock["now"])
-    serve(rsps)
+    serve_full(rsps)
     tool = BrightDataSearchScrapers()
 
     find(tool, "walmart")
     clock["now"] += DAY - 1
-    find(tool, "walmart")
-    assert urls(rsps).count(CATALOGUE_URL) == 1
+    find(tool, "amazon")
+    assert urls(rsps) == [FULL_URL]
 
     clock["now"] += 1
     find(tool, "walmart")
-    assert urls(rsps).count(CATALOGUE_URL) == 2
+    assert urls(rsps) == [FULL_URL, FULL_URL]
 
     clock["now"] += DAY - 1
     find(tool, "walmart")
-    assert urls(rsps).count(CATALOGUE_URL) == 2
+    assert urls(rsps) == [FULL_URL, FULL_URL]
 
 
 def test_a_reloaded_catalogue_replaces_the_old_one(rsps, monkeypatch):
     clock = {"now": 0.0}
     monkeypatch.setattr(brightdata_search_scrapers, "_now", lambda: clock["now"])
-    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [WALMART]})
-    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [WALMART, AMAZON]})
-    for entry in (WALMART, AMAZON):
-        rsps.add(responses.GET, details_url(entry["dataset_id"]), json=url_only(entry))
+    serve_full(rsps, [recorded(AMAZON_ID)])
+    serve_full(rsps, [recorded(AMAZON_ID), recorded(WALMART_ID)])
     tool = BrightDataSearchScrapers()
 
     assert len(find(tool, "products")["results"]) == 1
@@ -650,12 +799,12 @@ def test_a_reloaded_catalogue_replaces_the_old_one(rsps, monkeypatch):
 
 
 def test_each_tool_keeps_its_own_copy(rsps):
-    serve(rsps)
+    serve_full(rsps)
 
     find(BrightDataSearchScrapers(), "walmart")
     find(BrightDataSearchScrapers(), "walmart")
 
-    assert urls(rsps).count(CATALOGUE_URL) == 2
+    assert urls(rsps) == [FULL_URL, FULL_URL]
 
 
 @pytest.mark.parametrize(
@@ -670,17 +819,20 @@ def test_each_tool_keeps_its_own_copy(rsps):
     ],
 )
 def test_a_catalogue_that_cannot_be_loaded_is_reported_as_an_error(rsps, failure, reason):
+    rsps.add(responses.GET, FULL_URL, **failure)
     rsps.add(responses.GET, CATALOGUE_URL, **failure)
 
     result = BrightDataSearchScrapers().invoke({"query": "amazon"})
 
     assert result == (
         "Could not load the Bright Data scraper catalogue from "
+        f"https://docs.brightdata.com/scrapers-full.json ({reason}) or from "
         f"https://docs.brightdata.com/scrapers.json ({reason}). Try again in a moment."
     )
 
 
 def test_the_error_reaches_a_tool_call_as_an_error_message(rsps):
+    rsps.add(responses.GET, FULL_URL, status=503)
     rsps.add(responses.GET, CATALOGUE_URL, status=503)
     call = {"name": "brightdata_search_scrapers", "args": {"query": "amazon"}, "id": "1"}
     call["type"] = "tool_call"
@@ -692,6 +844,7 @@ def test_the_error_reaches_a_tool_call_as_an_error_message(rsps):
 
 
 def test_developers_can_catch_the_error(rsps):
+    rsps.add(responses.GET, FULL_URL, status=503)
     rsps.add(responses.GET, CATALOGUE_URL, status=503)
 
     with pytest.raises(ToolException, match="HTTP 503"):
@@ -699,47 +852,220 @@ def test_developers_can_catch_the_error(rsps):
 
 
 def test_a_failed_load_is_tried_again_on_the_next_search(rsps):
+    rsps.add(responses.GET, FULL_URL, status=503)
     rsps.add(responses.GET, CATALOGUE_URL, status=503)
-    serve(rsps)
+    serve_full(rsps)
     tool = BrightDataSearchScrapers()
 
     assert "Could not load" in tool.invoke({"query": "walmart"})
-    assert find(tool, "walmart")["results"][0]["name"] == "Walmart products"
+    assert find(tool, "walmart")["results"][0]["name"] == "Walmart - products"
 
 
 def test_an_old_copy_is_used_when_the_reload_fails_and_no_retry_for_5_minutes(rsps, monkeypatch):
     clock = {"now": 0.0}
     monkeypatch.setattr(brightdata_search_scrapers, "_now", lambda: clock["now"])
-    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [WALMART]})
+    serve_full(rsps, [recorded(WALMART_ID)])
+    rsps.add(responses.GET, FULL_URL, status=503)
+    serve_full(rsps, [recorded(WALMART_ID), recorded(AMAZON_ID)])
+    tool = BrightDataSearchScrapers()
+
+    find(tool, "products")
+    clock["now"] += DAY + 1
+    assert [hit["name"] for hit in find(tool, "products")["results"]] == ["Walmart - products"]
+    assert urls(rsps) == [FULL_URL, FULL_URL]
+
+    # For 5 minutes the old copy answers and the docs site is left alone. The short list
+    # is not asked for: there is a copy.
+    clock["now"] += 5 * 60 - 1
+    assert [hit["name"] for hit in find(tool, "products")["results"]] == ["Walmart - products"]
+    assert urls(rsps) == [FULL_URL, FULL_URL]
+
+    clock["now"] += 1
+    assert len(find(tool, "products")["results"]) == 2
+    assert urls(rsps) == [FULL_URL, FULL_URL, FULL_URL]
+
+
+def test_with_no_copy_at_all_every_search_tries_again(rsps):
+    rsps.add(responses.GET, FULL_URL, status=503)
     rsps.add(responses.GET, CATALOGUE_URL, status=503)
+    tool = BrightDataSearchScrapers()
+
+    assert "Could not load" in tool.invoke({"query": "walmart"})
+    assert "Could not load" in tool.invoke({"query": "walmart"})
+    assert urls(rsps) == [FULL_URL, CATALOGUE_URL, FULL_URL, CATALOGUE_URL]
+
+
+# Without the full catalogue: the short list and one details file per result stand in.
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        {"status": 503, "body": "down"},
+        {"status": 200, "body": "<html>"},
+        {"status": 200, "json": {"scrapers": []}},
+        {"status": 200, "json": [{"name": "an entry with no id"}]},
+        {"body": requests.exceptions.ConnectTimeout("timed out")},
+    ],
+)
+def test_the_short_list_stands_in_when_the_full_catalogue_fails(rsps, failure):
+    serve(rsps, details={AMAZON["dataset_id"]: AMAZON_DETAILS}, full_failure=failure)
+
+    reply = find(BrightDataSearchScrapers(), "amazon products")
+
+    amazon = reply["results"][0]
+    assert list(amazon) == ["name", "site", "returns", "options"]
+    # The details file lists one output field here.
+    assert amazon["returns"] == ["title"]
+    assert amazon["options"][3] == {
+        "scraper": "gd_l7q7dkf244hwjntr0/discover_by_keyword",
+        "params": ["keyword"],
+        "optional": ["zipcode", "all_variations"],
+    }
+    assert "note" not in reply
+    assert urls(rsps)[:2] == [FULL_URL, CATALOGUE_URL]
+
+
+def test_the_full_catalogue_is_tried_again_5_minutes_after_the_short_list_stood_in(
+    rsps, monkeypatch
+):
+    clock = {"now": 0.0}
+    monkeypatch.setattr(brightdata_search_scrapers, "_now", lambda: clock["now"])
+    serve(rsps, [WALMART])
+    serve_full(rsps)
+    tool = BrightDataSearchScrapers()
+
+    assert find(tool, "walmart")["results"][0]["name"] == "Walmart products"
+    clock["now"] += 5 * 60 - 1
+    assert find(tool, "walmart")["results"][0]["name"] == "Walmart products"
+    assert urls(rsps) == [FULL_URL, CATALOGUE_URL, details_url(WALMART["dataset_id"])]
+
+    clock["now"] += 1
+    hit = find(tool, "walmart")["results"][0]
+    assert hit["name"] == "Walmart - products"
+    assert hit["returns"] == outputs(recorded(WALMART_ID))
+    # From now on the full catalogue answers, and no details file is asked for.
+    find(tool, "walmart products")
+    assert urls(rsps)[3:] == [FULL_URL]
+
+
+def test_the_short_list_is_kept_for_24_hours_while_the_full_catalogue_fails(rsps, monkeypatch):
+    clock = {"now": 0.0}
+    monkeypatch.setattr(brightdata_search_scrapers, "_now", lambda: clock["now"])
+    rsps.add(responses.GET, FULL_URL, status=503)
+    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [WALMART]})
     rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [WALMART, AMAZON]})
     for entry in (WALMART, AMAZON):
         rsps.add(responses.GET, details_url(entry["dataset_id"]), json=url_only(entry))
     tool = BrightDataSearchScrapers()
 
-    find(tool, "products")
-    clock["now"] += DAY + 1
-    assert [hit["name"] for hit in find(tool, "products")["results"]] == ["Walmart products"]
-    assert urls(rsps).count(CATALOGUE_URL) == 2
+    assert len(find(tool, "products")["results"]) == 1
+    clock["now"] += 5 * 60
+    assert len(find(tool, "products")["results"]) == 1
+    assert (urls(rsps).count(FULL_URL), urls(rsps).count(CATALOGUE_URL)) == (2, 1)
 
-    # For 5 minutes the old copy answers and the docs site is left alone.
-    clock["now"] += 5 * 60 - 1
-    assert [hit["name"] for hit in find(tool, "products")["results"]] == ["Walmart products"]
-    assert urls(rsps).count(CATALOGUE_URL) == 2
-
-    clock["now"] += 1
+    clock["now"] = DAY
     assert len(find(tool, "products")["results"]) == 2
-    assert urls(rsps).count(CATALOGUE_URL) == 3
+    assert (urls(rsps).count(FULL_URL), urls(rsps).count(CATALOGUE_URL)) == (3, 2)
 
 
-def test_with_no_copy_at_all_every_search_tries_again(rsps):
-    rsps.add(responses.GET, CATALOGUE_URL, status=503)
-    rsps.add(responses.GET, CATALOGUE_URL, status=503)
-    tool = BrightDataSearchScrapers()
+def test_details_are_fetched_only_for_the_returned_hits(rsps):
+    serve(rsps)
 
-    assert "Could not load" in tool.invoke({"query": "walmart"})
-    assert "Could not load" in tool.invoke({"query": "walmart"})
-    assert urls(rsps).count(CATALOGUE_URL) == 2
+    reply = find(BrightDataSearchScrapers(), "amazon", limit=2)
+
+    assert [hit["options"][0]["scraper"] for hit in reply["results"]] == [
+        f"{AMAZON['dataset_id']}/collect_by_url",
+        f"{REVIEWS['dataset_id']}/collect_by_url",
+    ]
+    assert urls(rsps) == [
+        FULL_URL,
+        CATALOGUE_URL,
+        details_url(AMAZON["dataset_id"]),
+        details_url(REVIEWS["dataset_id"]),
+    ]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        {"status": 500, "body": "oops"},
+        {"status": 404, "json": {"error": "not found"}},
+        {"status": 200, "body": "<html>not json</html>"},
+        {"status": 200, "json": ["not", "an", "object"]},
+        {"status": 200, "json": {"id": "gd_l95fol7l1ru6rlo116"}},
+        {"body": requests.exceptions.ConnectTimeout("timed out")},
+    ],
+)
+def test_a_failed_details_fetch_still_returns_the_hit(rsps, failure):
+    rsps.add(responses.GET, FULL_URL, status=503)
+    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [WALMART, AMAZON]})
+    rsps.add(responses.GET, details_url(WALMART["dataset_id"]), **failure)
+    rsps.add(responses.GET, details_url(AMAZON["dataset_id"]), json=AMAZON_DETAILS)
+
+    reply = find(BrightDataSearchScrapers(), "products")
+
+    amazon, walmart = reply["results"]
+    assert amazon["options"][0] == {
+        "scraper": "gd_l7q7dkf244hwjntr0/collect_by_url",
+        "params": ["url"],
+        "optional": ["asin", "origin_url", "zipcode", "language", "all_variations"],
+    }
+    assert walmart == {
+        "name": "Walmart products",
+        "site": "walmart.com",
+        "returns": None,
+        "options": [
+            {"scraper": "gd_l95fol7l1ru6rlo116/collect_by_url", "params": None, "optional": None}
+        ],
+    }
+    assert "gd_l95fol7l1ru6rlo116" in reply["note"]
+    assert '"params" is null' in reply["note"]
+    assert AMAZON["dataset_id"] not in reply["note"]
+
+
+def test_a_method_the_details_file_lacks_is_marked_unknown(rsps):
+    partial = {"collection_methods": {"collect_by_url": {"input_schema": [field("url", True)]}}}
+    serve(rsps, details={AMAZON["dataset_id"]: partial})
+
+    reply = find(BrightDataSearchScrapers(), "gd_l7q7dkf244hwjntr0")
+
+    options = reply["results"][0]["options"]
+    assert options[0] == {
+        "scraper": "gd_l7q7dkf244hwjntr0/collect_by_url",
+        "params": ["url"],
+        "optional": [],
+    }
+    assert options[1] == {
+        "scraper": "gd_l7q7dkf244hwjntr0/discover_by_best_sellers_url",
+        "params": None,
+        "optional": None,
+    }
+    assert "gd_l7q7dkf244hwjntr0" in reply["note"]
+
+
+def test_an_id_that_is_not_plain_is_never_put_in_an_address(rsps):
+    odd = scraper("gd_x/../../secret", "Odd shop", "odd.com")
+    rsps.add(responses.GET, FULL_URL, status=503)
+    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [odd]})
+
+    reply = find(BrightDataSearchScrapers(), "odd")
+
+    assert reply["results"][0]["options"] == [
+        {"scraper": "gd_x/../../secret/collect_by_url", "params": None, "optional": None}
+    ]
+    assert urls(rsps) == [FULL_URL, CATALOGUE_URL]
+
+
+def test_unmatched_words_and_a_details_failure_share_the_note(rsps):
+    rsps.add(responses.GET, FULL_URL, status=503)
+    rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [WALMART]})
+    rsps.add(responses.GET, details_url(WALMART["dataset_id"]), status=503)
+
+    note = find(BrightDataSearchScrapers(), "walmart profiles")["note"]
+
+    assert 'No scraper mentions "profiles".' in note
+    assert "could not be loaded for gd_l95fol7l1ru6rlo116" in note
 
 
 # The details of each scraper are kept too, and one search has 20 seconds for them.
@@ -753,16 +1079,16 @@ def test_details_are_fetched_once_and_reused_for_24_hours(rsps, monkeypatch):
     amazon = details_url(AMAZON["dataset_id"])
 
     first = find(tool, "amazon")
-    assert len(rsps.calls) == 4  # the catalogue and three scrapers
+    assert len(asked(rsps)) == 4  # the short list and three scrapers
 
     clock["now"] += DAY - 1
     assert find(tool, "amazon") == first
     assert find(tool, "amazon products", limit=1)["results"][0] == first["results"][0]
-    assert len(rsps.calls) == 4
+    assert len(asked(rsps)) == 4
 
     # A scraper not seen before is the only one asked for.
     find(tool, "amazon walmart")
-    assert urls(rsps)[4:] == [details_url(WALMART["dataset_id"])]
+    assert asked(rsps)[4:] == [details_url(WALMART["dataset_id"])]
 
     clock["now"] += 1
     find(tool, "gd_l7q7dkf244hwjntr0")
@@ -779,14 +1105,15 @@ def test_each_tool_keeps_its_own_details(rsps):
 
 
 def test_details_that_failed_are_asked_for_again(rsps):
+    rsps.add(responses.GET, FULL_URL, status=503)
     rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [WALMART]})
     rsps.add(responses.GET, details_url(WALMART["dataset_id"]), status=503)
     rsps.add(responses.GET, details_url(WALMART["dataset_id"]), json=url_only(WALMART))
     tool = BrightDataSearchScrapers()
 
-    assert find(tool, "walmart")["results"][0]["methods"][0]["required"] is None
+    assert find(tool, "walmart")["results"][0]["options"][0]["params"] is None
     again = find(tool, "walmart")
-    assert again["results"][0]["methods"][0]["required"] == ["url"]
+    assert again["results"][0]["options"][0]["params"] == ["url"]
     assert "note" not in again
 
 
@@ -803,6 +1130,7 @@ def slow_details(rsps, clock, entry, seconds):
 def test_details_stop_after_20_seconds_and_the_rest_come_back_without_inputs(rsps, monkeypatch):
     clock = {"now": 0.0}
     monkeypatch.setattr(brightdata_search_scrapers, "_now", lambda: clock["now"])
+    rsps.add(responses.GET, FULL_URL, status=503)
     rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [AMAZON, REVIEWS, SELLERS]})
     slow_details(rsps, clock, AMAZON, 12)
     slow_details(rsps, clock, REVIEWS, 8)
@@ -811,42 +1139,50 @@ def test_details_stop_after_20_seconds_and_the_rest_come_back_without_inputs(rsp
     reply = find(tool, "amazon")
 
     products, reviews, sellers = reply["results"]
-    assert products["methods"][0]["required"] == ["url"]
-    assert reviews["methods"][0]["required"] == ["url"]
+    assert products["options"][0]["params"] == ["url"]
+    assert reviews["options"][0]["params"] == ["url"]
     assert sellers == {
-        "id": SELLERS["dataset_id"],
         "name": "amazon sellers info",
         "site": "amazon.com",
-        "methods": [{"method": "collect_by_url", "required": None, "optional": None}],
+        "returns": None,
+        "options": [
+            {
+                "scraper": f"{SELLERS['dataset_id']}/collect_by_url",
+                "params": None,
+                "optional": None,
+            }
+        ],
     }
     assert reply["note"] == (
         f"Time ran out before the inputs were loaded for {SELLERS['dataset_id']}, so "
-        '"required" is null there. Search again to get them.'
+        '"params" is null there. Search again to get them.'
     )
     # The third details file was never asked for.
-    assert len(rsps.calls) == 3
+    assert len(asked(rsps)) == 3
 
     # The next search has its own 20 seconds, and the two that were loaded are kept.
     slow_details(rsps, clock, SELLERS, 1)
     assert "note" not in find(tool, "amazon")
-    assert len(rsps.calls) == 4
+    assert len(asked(rsps)) == 4
 
 
 def test_a_details_request_never_waits_longer_than_the_time_left(rsps, monkeypatch):
     clock = {"now": 0.0}
     monkeypatch.setattr(brightdata_search_scrapers, "_now", lambda: clock["now"])
+    rsps.add(responses.GET, FULL_URL, status=503)
     rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [AMAZON, REVIEWS]})
     slow_details(rsps, clock, AMAZON, 14)
     slow_details(rsps, clock, REVIEWS, 1)
 
     find(BrightDataSearchScrapers(), "amazon")
 
-    assert [call.request.req_kwargs.get("timeout") for call in rsps.calls] == [30, 20, 6]
+    assert [call.request.req_kwargs.get("timeout") for call in rsps.calls] == [30, 30, 20, 6]
 
 
 def test_details_from_memory_need_no_time(rsps, monkeypatch):
     clock = {"now": 0.0}
     monkeypatch.setattr(brightdata_search_scrapers, "_now", lambda: clock["now"])
+    rsps.add(responses.GET, FULL_URL, status=503)
     rsps.add(responses.GET, CATALOGUE_URL, json={"scrapers": [AMAZON, REVIEWS, SELLERS]})
     slow_details(rsps, clock, AMAZON, 1)
     slow_details(rsps, clock, SELLERS, 1)
@@ -859,7 +1195,7 @@ def test_details_from_memory_need_no_time(rsps, monkeypatch):
     # is still answered, from memory.
     reply = find(tool, "amazon")
 
-    assert [hit["methods"][0]["required"] for hit in reply["results"]] == [["url"]] * 3
+    assert [hit["options"][0]["params"] for hit in reply["results"]] == [["url"]] * 3
     assert "note" not in reply
 
 
@@ -867,7 +1203,7 @@ def test_details_from_memory_need_no_time(rsps, monkeypatch):
 
 
 def test_the_note_comes_right_after_the_query(rsps):
-    serve(rsps)
+    serve_full(rsps)
 
     reply = find(BrightDataSearchScrapers(), "walmart profiles")
 
@@ -881,7 +1217,7 @@ def test_the_note_comes_right_after_the_query(rsps):
 
 
 def test_a_corrected_spelling_is_reported(rsps):
-    serve(rsps)
+    serve_full(rsps)
 
     reply = find(BrightDataSearchScrapers(), "wallmart products")
 
@@ -889,12 +1225,12 @@ def test_a_corrected_spelling_is_reported(rsps):
     assert reply["query"] == "wallmart products"
     assert reply["corrections"] == {"wallmart": "walmart"}
     assert reply["note"] == 'Read "wallmart" as "walmart".'
-    assert reply["results"][0]["name"] == "Walmart products"
+    assert reply["results"][0]["name"] == "Walmart - products"
     assert reply["unmatched_words"] == []
 
 
 def test_a_correction_and_an_unmatched_word_share_the_note(rsps):
-    serve(rsps)
+    serve_full(rsps)
 
     note = find(BrightDataSearchScrapers(), "wallmart profiles")["note"]
 
@@ -905,17 +1241,17 @@ def test_a_correction_and_an_unmatched_word_share_the_note(rsps):
 
 
 def test_a_long_query_is_cut_in_the_reply(rsps):
-    serve(rsps)
+    serve_full(rsps)
     long_query = "walmart " + "x" * 5000
 
     reply = find(BrightDataSearchScrapers(), long_query)
 
     assert reply["query"] == long_query[:200] + "..."
-    assert reply["results"][0]["name"] == "Walmart products"
+    assert reply["results"][0]["name"] == "Walmart - products"
 
 
 def test_a_query_of_200_characters_is_not_cut(rsps):
-    serve(rsps)
+    serve_full(rsps)
     query = "walmart " + "x" * 192
 
     assert find(BrightDataSearchScrapers(), query)["query"] == query
@@ -923,10 +1259,12 @@ def test_a_query_of_200_characters_is_not_cut(rsps):
 
 def test_spaces_around_and_inside_a_name_or_site_are_tidied(rsps):
     untidy = [
-        scraper("gd_b1", " Booking Listings Search", "booking.com"),
-        scraper("gd_b2", "Booking -  Hotel  reviews ", " booking.com "),
+        recorded(REVIEWS_ID, id="gd_b1", name=" Booking Listings Search", domain="booking.com"),
+        recorded(
+            REVIEWS_ID, id="gd_b2", name="Booking -  Hotel  reviews ", domain=" booking.com "
+        ),
     ]
-    serve(rsps, untidy)
+    serve_full(rsps, untidy)
 
     reply = find(BrightDataSearchScrapers(), "booking")
 
@@ -939,30 +1277,43 @@ def test_spaces_around_and_inside_a_name_or_site_are_tidied(rsps):
 # What is sent.
 
 
-def test_no_request_carries_the_api_key(rsps, fake_api_key):
-    serve(rsps)
-
-    find(BrightDataSearchScrapers(), "amazon reviews")
-
-    assert len(rsps.calls) == 5
+def no_key_in(rsps, key):
     for call in rsps.calls:
         request = call.request
         assert request.method == "GET"
         assert request.url.startswith("https://docs.brightdata.com/scrapers")
         assert "Authorization" not in request.headers
         assert request.body is None
-        assert fake_api_key not in request.url
-        assert not [value for value in request.headers.values() if fake_api_key in value]
+        assert key not in request.url
+        assert not [value for value in request.headers.values() if key in value]
+
+
+def test_no_request_carries_the_api_key(rsps, fake_api_key):
+    serve_full(rsps)
+
+    find(BrightDataSearchScrapers(), "amazon reviews")
+
+    assert len(rsps.calls) == 1
+    no_key_in(rsps, fake_api_key)
+
+
+def test_no_request_of_the_short_list_path_carries_the_api_key(rsps, fake_api_key):
+    serve(rsps)
+
+    find(BrightDataSearchScrapers(), "amazon reviews")
+
+    assert len(rsps.calls) == 6
+    no_key_in(rsps, fake_api_key)
 
 
 def test_a_key_passed_by_mistake_is_not_sent_either(rsps):
-    serve(rsps)
+    serve_full(rsps)
 
     tool = BrightDataSearchScrapers(bright_data_api_key="secret-key")
     find(tool, "walmart")
 
     assert not hasattr(tool, "bright_data_api_key")
-    assert len(rsps.calls) == 2
+    assert len(rsps.calls) == 1
     for call in rsps.calls:
         assert "Authorization" not in call.request.headers
         assert "secret-key" not in str(dict(call.request.headers)) + call.request.url
@@ -974,10 +1325,10 @@ def test_every_request_has_a_timeout_of_30_seconds_at_most(rsps):
     find(BrightDataSearchScrapers(), "amazon reviews")
 
     waits = [call.request.req_kwargs.get("timeout") for call in rsps.calls]
-    assert len(waits) == 5
-    assert waits[0] == 30
+    assert len(waits) == 6
+    assert waits[:2] == [30, 30]
     # The details requests share 20 seconds.
-    assert all(0 < wait <= 20 for wait in waits[1:])
+    assert all(0 < wait <= 20 for wait in waits[2:])
 
 
 # The async path. The tool has no _arun of its own: like the other tools here, LangChain
@@ -989,7 +1340,7 @@ def test_every_request_has_a_timeout_of_30_seconds_at_most(rsps):
     reason="asyncio needs a TCP socket pair on Windows, which the offline tests block",
 )
 def test_an_async_call_gives_the_same_answer(rsps):
-    serve(rsps, details={AMAZON["dataset_id"]: AMAZON_DETAILS})
+    serve_full(rsps)
     tool = BrightDataSearchScrapers()
 
     reply = asyncio.run(tool.ainvoke({"query": "amazon reviews", "limit": 3}))
