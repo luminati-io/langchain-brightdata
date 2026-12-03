@@ -14,4 +14,4 @@ Scrubbed: every `request_id` is replaced with `<request id>`, and every embedded
 | `google-shop.json` | Google, `search_type="shop"`, "wireless mouse". 251,926 characters before the images were cut | 2026-12-03 |
 | `google-isch.json` | Google, `search_type="isch"`, "golden retriever puppy". 861,038 characters before the images were cut | 2026-12-03 |
 | `google-jobs.json` | Google, `search_type="jobs"`, "software engineer jobs new york" | 2026-12-03 |
-| `google-nws.json` | Google, `search_type="nws"`, "climate change", from a run of the search eval | 2026-12-01 |
+| `google-nws.json` | Google, `search_type="nws"`, "climate change", from a run of the search eval | 2026-12-02 |

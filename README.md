@@ -144,7 +144,7 @@ serp = BrightDataSERP(response_format="full")
 | `device_type` | str | `None` | `None` (desktop), `"mobile"`, `"ios"`, `"android"` |
 | `start` | int | `None` | Where the page of results starts: the `next_start` value of the previous reply |
 
-These can be set when the tool is created, as the default for every search, or in a search call. The settings below are set when the tool is created only. A search call, and so the model, cannot change them:
+Every parameter above except `query` and `start` can also be set when the tool is created, as the default for every search. The settings below are set when the tool is created only. A search call, and so the model, cannot change them:
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
