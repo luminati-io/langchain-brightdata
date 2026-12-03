@@ -536,6 +536,36 @@ def test_the_page_source_is_read_by_a_tool_created_for_it(recording, mode):
 
 
 @responses.activate
+@pytest.mark.parametrize(
+    "mode, format, format_set",
+    [
+        ("invoke", "markdown", "input"),
+        ("invoke", "text", "input"),
+        ("created", "text", "created"),
+        # The mode still says how the tool was called. An "invoke" run of the page
+        # source is called through invoke, but its format was set at creation.
+        ("invoke", "html", "created"),
+        ("created", "html", "created"),
+    ],
+)
+def test_each_run_says_where_its_format_was_set(recording, mode, format, format_set):
+    responses.add(responses.POST, SCRAPE, json=[RECORD])
+
+    made = runner.make_run(page_run(mode=mode, format=format), "the-key")
+
+    assert (made["mode"], made["format_set"]) == (mode, format_set)
+    assert runner._shown(made, "the-key")["format_set"] == format_set
+
+
+@responses.activate
+def test_a_run_that_names_no_format_says_so(recording):
+    responses.add(responses.POST, SCRAPE, json=[RECORD])
+    run = page_run(case="no_format", expect="error")
+
+    assert runner.make_run(run, "the-key")["format_set"] is None
+
+
+@responses.activate
 @pytest.mark.parametrize("mode", ["invoke", "created"])
 @pytest.mark.parametrize("format", ["markdown", "text", "html"])
 def test_a_long_page_is_read_whole(recording, mode, format):

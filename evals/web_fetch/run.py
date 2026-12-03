@@ -136,15 +136,22 @@ def make_run(run: Dict[str, Any], key: str) -> Dict[str, Any]:
         # in parts is covered offline, in tests/unit_tests/test_web_fetch_parts.py.
         created["max_chars"] = None
         # The page source is a developer's choice, made when the tool is created: a
-        # model can only ask for markdown or text.
+        # model can only ask for markdown or text. So `mode` says only how the tool is
+        # called (invoke or ainvoke; "created" is an invoke), and `format_set` says where
+        # the format came from. An html run in the "invoke" or "ainvoke" mode is called
+        # that way, but its format is set at creation, like a "created" run: for html
+        # the modes differ only in invoke against ainvoke.
         if run["mode"] == "created" or (run["expect"] == "page" and run["format"] == "html"):
             tool = BrightDataWebFetch(format=run["format"], **created)
             asked = {"url": run["url"]}
+            made["format_set"] = "created"
         else:
             tool = BrightDataWebFetch(**created)
             asked = {"url": run["url"]}
+            made["format_set"] = None
             if run["expect"] == "page" or run.get("asked_format"):
                 asked["format"] = run["format"]
+                made["format_set"] = "input"
         limit = tool.timeout
         if run["mode"] == "ainvoke":
             output = asyncio.run(tool.ainvoke(asked))
@@ -271,7 +278,17 @@ def _shown(made: Dict[str, Any], key: str) -> Dict[str, Any]:
     output = made.get("output") or ""
     shown = {
         name: made.get(name)
-        for name in ("case", "mode", "expect", "url", "format", "status", "attempts", "secs")
+        for name in (
+            "case",
+            "mode",
+            "format_set",
+            "expect",
+            "url",
+            "format",
+            "status",
+            "attempts",
+            "secs",
+        )
     }
     shown["why"] = scrub(made["why"], key)
     if made.get("rule_status") and made["rule_status"] != made["status"]:

@@ -3,11 +3,13 @@
 import threading
 import time
 from collections import OrderedDict
-from typing import Any, Callable, Literal, Optional, Tuple, Type
+from functools import lru_cache
+from typing import Any, Callable, Literal, Optional, Tuple, Type, get_args
+from urllib.parse import urldefrag
 
 from langchain_core.callbacks import CallbackManagerForToolRun
 from langchain_core.tools import BaseTool, ToolException
-from pydantic import BaseModel, Field, PrivateAttr
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 
 from ._utilities import FETCH_TIMEOUT, BrightDataWebFetchAPIWrapper
 
@@ -25,6 +27,13 @@ HELD_SECONDS = 600
 
 _URL = "The full URL of the page to read, starting with https://"
 _START = "To read the next part of a long page, pass the start value the previous reply gave."
+
+# Said in the last line of a part that may not follow the part before it.
+_READ_AGAIN = "The page was read again, so this part may not line up exactly with the one before."
+_CHANGED = (
+    "This page changed when it was last read from the top: a start from an earlier "
+    "reply may not line up."
+)
 
 
 class BrightDataWebFetchInput(BaseModel):
@@ -51,40 +60,75 @@ class BrightDataWebFetchFixedFormatInput(BaseModel):
     start: Optional[int] = Field(default=0, description=_START)
 
 
+@lru_cache(maxsize=None)
+def _fixed_format_input(fixed: str) -> Type[BaseModel]:
+    """The input of a tool that always returns `fixed`. The model is offered no format,
+    and an input that asks for another one is refused instead of being dropped."""
+
+    class FixedFormatInput(BrightDataWebFetchFixedFormatInput):
+        @model_validator(mode="before")
+        @classmethod
+        def _only_the_set_format(cls, data: Any) -> Any:
+            asked = data.get("format") if isinstance(data, dict) else None
+            if asked is not None and asked != fixed:
+                raise ToolException(
+                    f'This tool always returns "{fixed}": the format cannot be changed in '
+                    f'the input. Got "{asked}".'
+                )
+            return data
+
+    FixedFormatInput.__name__ = FixedFormatInput.__qualname__ = "BrightDataWebFetchFixedFormatInput"
+    FixedFormatInput.__doc__ = BrightDataWebFetchFixedFormatInput.__doc__
+    return FixedFormatInput
+
+
 class _HeldPages:
     """The last few long pages one tool read, so a next part is cut from the same text.
 
     Bounded by count (the page read longest ago goes first) and by age (the time since
-    a page was last read, so a page that is being read part by part stays). Nothing is
-    shared between tools, and nothing is written to disk.
+    a page was last read, so a page that is being read part by part stays). Pages held
+    too long are dropped whenever any page is read. There is no bound on the size of a
+    page: up to HELD_PAGES pages of any size are in memory. Nothing is shared between
+    tools, and nothing is written to disk.
+
+    With each page goes one fact: whether the read from the top that put it here found
+    another text than the one held before. A reader who is partway through the older
+    text is then told that its `start` may not line up.
     """
 
     def __init__(self) -> None:
         self.clock: Callable[[], float] = time.monotonic
-        self._pages: "OrderedDict[Tuple[str, str], Tuple[float, str]]" = OrderedDict()
+        self._pages: "OrderedDict[Tuple[str, str], Tuple[float, str, bool]]" = OrderedDict()
         self._lock = threading.Lock()
 
-    def get(self, key: Tuple[str, str]) -> Optional[str]:
+    def _drop_expired(self) -> None:
+        now = self.clock()
+        for key in [key for key, held in self._pages.items() if now - held[0] > HELD_SECONDS]:
+            del self._pages[key]
+
+    def get(self, key: Tuple[str, str]) -> Optional[Tuple[str, bool]]:
+        """The held page and whether it replaced another text, or None."""
         with self._lock:
+            self._drop_expired()
             held = self._pages.get(key)
             if held is None:
                 return None
-            if self.clock() - held[0] > HELD_SECONDS:
-                del self._pages[key]
-                return None
-            self._pages[key] = (self.clock(), held[1])
+            self._pages[key] = (self.clock(), held[1], held[2])
             self._pages.move_to_end(key)
-            return held[1]
+            return held[1], held[2]
 
     def put(self, key: Tuple[str, str], page: str) -> None:
         with self._lock:
-            self._pages.pop(key, None)
-            self._pages[key] = (self.clock(), page)
+            self._drop_expired()
+            before = self._pages.pop(key, None)
+            changed = before is not None and before[1] != page
+            self._pages[key] = (self.clock(), page, changed)
             while len(self._pages) > HELD_PAGES:
                 self._pages.popitem(last=False)
 
     def drop(self, key: Tuple[str, str]) -> None:
         with self._lock:
+            self._drop_expired()
             self._pages.pop(key, None)
 
     def __len__(self) -> int:
@@ -99,12 +143,14 @@ class _HeldPages:
 
 
 def _part_end(page: str, start: int, max_chars: int) -> int:
-    """Where the part that begins at `start` ends: after the last line break within
-    `max_chars`, or at `max_chars` when one line is longer than that."""
+    """Where the part that begins at `start` ends: after the last line break in the later
+    half of the `max_chars` that follow, or at `max_chars` when there is none. A line
+    break earlier than that is not used, so one short line before a very long one does
+    not make a part of a few characters."""
     limit = start + max_chars
     if limit >= len(page):
         return len(page)
-    line_break = page.rfind("\n", start, limit)
+    line_break = page.rfind("\n", start + max_chars // 2, limit)
     return limit if line_break == -1 else line_break + 1
 
 
@@ -132,15 +178,25 @@ class BrightDataWebFetch(BaseTool):
 
             tool = BrightDataWebFetch(timeout=180)
 
-    A page longer than 40,000 characters comes in parts. The page itself is never
-    changed: each part is a slice of it, cut on a line break, followed by one line that
-    says where the part ends and which ``start`` reads the next one. To change the size
-    of a part, or to get every page whole:
+    A page longer than 40000 characters comes in parts. The page itself is never
+    changed: each part is a slice of it, cut on a line break in the later half of the
+    part (or at the limit when there is none), followed by one line that says where the
+    part ends and which ``start`` reads the next one. To change the size of a part, or
+    to get every page whole:
 
         .. code-block:: python
 
             tool = BrightDataWebFetch(max_chars=100000)
             tool = BrightDataWebFetch(max_chars=None)
+
+    The next part is cut from the page as it was read, with no new request: each tool
+    keeps the last 5 long pages it read in memory, each for 10 minutes after it was
+    last read. The bound is the number of pages, not their size: up to 5 pages of any
+    size. A page is held under its URL without the ``#fragment`` and is otherwise not
+    normalised, so ``/page`` and ``/page/`` are two pages. When a part is asked for and
+    the page is no longer held, the page is read again and the last line of the reply
+    says so, because the new text may not line up with the part before. A copy of the
+    tool (``model_copy``, ``copy.copy``, ``copy.deepcopy``) starts with no pages.
 
     A model can ask for markdown or plain text. The page source is for developers:
 
@@ -148,8 +204,11 @@ class BrightDataWebFetch(BaseTool):
 
             tool = BrightDataWebFetch(format="html")
 
-    A tool created with ``format`` always returns that format, and the model is not
-    offered a choice.
+    A tool created with ``format`` always returns that format. The model is not offered
+    a choice, and an input that asks for another format is refused. The same holds for
+    a subclass that changes the default of ``format``. Set ``format`` when creating the
+    tool: assigning it later (``tool.format = "html"``) does not change what the model
+    is offered or what an input may ask for.
     """
 
     name: str = "brightdata_web_fetch"
@@ -195,11 +254,31 @@ class BrightDataWebFetch(BaseTool):
             kwargs["api_wrapper"] = BrightDataWebFetchAPIWrapper(
                 bright_data_api_key=kwargs["bright_data_api_key"]
             )
-        # A developer who sets the format has chosen it: the model is not asked.
-        if "format" in kwargs and "args_schema" not in kwargs:
-            kwargs["args_schema"] = BrightDataWebFetchFixedFormatInput
+        # A developer who sets the format has chosen it: the model is not asked. The
+        # format is set when it is passed here, or when a subclass changed the default.
+        fields = type(self).model_fields
+        if "format" in kwargs:
+            fixed = kwargs["format"]
+        elif fields["format"].default != BrightDataWebFetch.model_fields["format"].default:
+            fixed = fields["format"].default
+        else:
+            fixed = None
+        if (
+            "args_schema" not in kwargs
+            and fields["args_schema"].default is BrightDataWebFetchInput
+            and isinstance(fixed, str)
+            and fixed in get_args(PageFormat)
+        ):
+            kwargs["args_schema"] = _fixed_format_input(fixed)
 
         super().__init__(**kwargs)
+
+    def __copy__(self) -> "BrightDataWebFetch":
+        # A shallow copy (this is what model_copy makes) would share the held pages
+        # with the tool it was copied from. Each tool holds its own.
+        copied = super().__copy__()
+        copied._held = _HeldPages()
+        return copied
 
     def _run(
         self,
@@ -209,17 +288,23 @@ class BrightDataWebFetch(BaseTool):
         run_manager: Optional[CallbackManagerForToolRun] = None,
     ) -> str:
         """Read the page at `url`, or the part of it that begins at `start`."""
+        if self.max_chars is not None and self.max_chars < 1:
+            # Refused when the tool is created; this is for a value assigned later,
+            # which would give empty parts that never reach the end of the page.
+            raise ValueError(f"max_chars must be above 0, or None. Got {self.max_chars!r}.")
         start = start or 0
-        key = (url, format or self.format)
+        # The fragment is not part of the page; nothing else in the URL is touched.
+        key = (urldefrag(url)[0], format or self.format)
         if start < 0:
             # Refused before any request. The length is known only for a page that is held.
             held = self._held.get(key)
-            length = "" if held is None else f": {url} is {len(held):,} characters long"
+            length = "" if held is None else f": {url} is {len(held[0])} characters long"
             raise ToolException(f'start must be 0 or more{length}. Got "{start}".')
         # A next part is cut from the page as it was first read. A read from the top
         # always asks Bright Data, so the page is never older than the call.
-        page = self._held.get(key) if start else None
-        if page is None:
+        held = self._held.get(key) if start else None
+        warning = ""
+        if held is None:
             try:
                 page = self.api_wrapper.fetch_page(url, format=key[1], timeout=self.timeout)
             except Exception as e:
@@ -228,21 +313,32 @@ class BrightDataWebFetch(BaseTool):
                 self._held.put(key, page)
             else:
                 self._held.drop(key)
+            if start:
+                # The part before this one was cut from an earlier read of the page.
+                warning = _READ_AGAIN
+        else:
+            page = held[0]
+            if held[1]:
+                warning = _CHANGED
         if start >= len(page):
+            if warning:
+                raise ToolException(
+                    f"start must be a number from 0 to {len(page) - 1}: the page was read "
+                    f'again, and {url} is now {len(page)} characters long. Got "{start}".'
+                )
             raise ToolException(
-                f"start must be a number from 0 to {len(page) - 1:,}: {url} is "
-                f'{len(page):,} characters long. Got "{start}".'
+                f"start must be a number from 0 to {len(page) - 1}: {url} is "
+                f'{len(page)} characters long. Got "{start}".'
             )
 
         end = len(page) if self.max_chars is None else _part_end(page, start, self.max_chars)
         if start == 0 and end == len(page):
             return page
-        span = f"this is characters {start:,} to {end:,} of {len(page):,}"
+        span = f"this is characters {start} to {end} of {len(page)}."
+        if warning:
+            span = f"{span} {warning}"
         if end < len(page):
-            note = (
-                f"[Page continues: {span}. To read on, call again with the same url "
-                f"and start={end}.]"
-            )
+            note = f"[Page continues: {span} To read on, call again with the same url and start={end}.]"
         else:
-            note = f"[End of page: {span}. The page is complete.]"
+            note = f"[End of page: {span} The page is complete.]"
         return f"{page[start:end]}\n\n{note}"
