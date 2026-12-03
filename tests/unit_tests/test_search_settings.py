@@ -160,7 +160,7 @@ def test_a_parsed_reply_with_only_the_page_frame_is_an_error(rsps):
 def test_a_reply_with_any_result_part_is_returned(rsps, reply):
     rsps.add(responses.POST, REQUEST_URL, body=json.dumps(reply), status=200)
 
-    assert BrightDataSERP(response_format="full").invoke({"query": "pizza"}) == json.dumps(reply)
+    assert BrightDataSERP(reply_format="full").invoke({"query": "pizza"}) == json.dumps(reply)
 
 
 def test_raw_html_is_never_read_for_results(rsps):

@@ -222,13 +222,14 @@ class BrightDataSERP(BaseTool):
 
     Settings of the tool, which a search call (and so the model) cannot change:
 
-    - ``response_format``: ``"concise"`` (the default) returns the results only, as JSON
+    - ``reply_format``: ``"concise"`` (the default) returns the results only, as JSON
       text: ``{"organic": [{"link", "title", "description"}, ...], "next_start": 10,
       "omitted": [...]}``. Every result is kept. ``next_start`` is the value to pass as
       ``start`` for the next page, and ``omitted`` names the parts of the page that were
       left out. A shopping, news or image search returns its results in the same
       shape. ``"full"`` returns Bright Data's whole parsed page, unchanged: it can be
-      over a million characters for a shopping search.
+      over a million characters for a shopping search. (``response_format`` is
+      LangChain's own setting of every tool, and is left as LangChain defines it.)
     - ``parse_results``: ``False`` returns the raw HTML page instead of parsed results.
     - ``zone``: the SERP API zone to search through.
     """
@@ -259,8 +260,9 @@ class BrightDataSERP(BaseTool):
     # only: the model is not offered raw HTML.
     parse_results: bool = True
     # "concise": the results only, each with its link, title and description. "full":
-    # Bright Data's whole parsed page, unchanged. Set on the tool only.
-    response_format: Literal["concise", "full"] = "concise"
+    # Bright Data's whole parsed page, unchanged. Set on the tool only. Not named
+    # response_format: BaseTool already has a field of that name, with other values.
+    reply_format: Literal["concise", "full"] = "concise"
 
     api_wrapper: BrightDataSERPAPIWrapper = Field(default_factory=BrightDataSERPAPIWrapper)
 
@@ -306,9 +308,8 @@ class BrightDataSERP(BaseTool):
     ) -> Dict[str, Any]:
         """Execute a search query using the Bright Data SERP API.
 
-        Returns text. With response_format="concise" (the default) it is the results
-        only; with "full", or with parse_results=False, it is Bright Data's reply as it
-        arrived.
+        Returns text. With reply_format="concise" (the default) it is the results only;
+        with "full", or with parse_results=False, it is Bright Data's reply as it arrived.
         """
         try:
             search_engine_to_use = search_engine if search_engine is not None else self.search_engine
@@ -349,7 +350,7 @@ class BrightDataSERP(BaseTool):
                 )
 
             if (
-                self.response_format == "concise"
+                self.reply_format == "concise"
                 and parse_results_to_use
                 and isinstance(results, str)
             ):

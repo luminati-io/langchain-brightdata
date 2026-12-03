@@ -6,7 +6,7 @@ agent's context, and a plain Google search as 387,111. Most of it is embedded im
 
 The default reply is now concise: every result with its link, title and description,
 the engine's own start of the next page, and the names of the parts left out.
-response_format="full" returns the whole page, to the character.
+reply_format="full" returns the whole page, to the character.
 
 The replies served here are real recordings, see tests/fixtures/serp/README.md.
 """
@@ -16,12 +16,12 @@ from pathlib import Path
 
 import pytest
 import responses
+from langchain_core.tools import BaseTool
 
 from langchain_brightdata import BrightDataSERP
 
 REQUEST_URL = "https://api.brightdata.com/request"
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "serp"
-KEY = "fake-key-for-tests"
 
 # file -> (the search engine, the search type, the part that holds the results,
 #          the next_start the tool returns)
@@ -67,7 +67,7 @@ def search(rsps, name, **settings):
     asked = {"query": "pizza", "search_engine": engine}
     if kind:
         asked["search_type"] = kind
-    return BrightDataSERP(bright_data_api_key=KEY, **settings).invoke(asked)
+    return BrightDataSERP(**settings).invoke(asked)
 
 
 def sent_params(rsps, call=0):
@@ -96,7 +96,7 @@ def typed_items(page, part):
 
 @pytest.mark.parametrize("name", sorted(RECORDED))
 def test_full_is_the_reply_of_bright_data_to_the_character(rsps, name):
-    output = search(rsps, name, response_format="full")
+    output = search(rsps, name, reply_format="full")
 
     assert output == body_of(name)
     assert output.encode("utf-8") == (FIXTURES / name).read_bytes()
@@ -109,16 +109,32 @@ def test_the_recordings_hold_what_made_the_replies_too_large():
     assert "popular_products" in page
 
 
-# --- concise: the results only ---------------------------------------------------------
+# --- the setting ------------------------------------------------------------------------
 
 
 def test_concise_is_the_default():
-    assert BrightDataSERP(bright_data_api_key=KEY).response_format == "concise"
+    assert BrightDataSERP().reply_format == "concise"
 
 
-def test_a_response_format_that_does_not_exist_is_refused_when_the_tool_is_created():
+def test_langchains_own_response_format_is_left_as_langchain_defines_it():
+    # BaseTool.response_format says whether a tool returns an artifact. The tool's own
+    # setting has its own name, so this field keeps BaseTool's default and values.
+    tool = BrightDataSERP(reply_format="full")
+
+    assert tool.response_format == BaseTool.model_fields["response_format"].default
+    assert tool.response_format == "content"
+
+
+@pytest.mark.parametrize(
+    "settings", [{"reply_format": "short"}, {"response_format": "full"}]
+)
+def test_a_reply_format_that_does_not_exist_is_refused_when_the_tool_is_created(settings):
+    # "full" is not a value of LangChain's response_format, so the old name fails loudly.
     with pytest.raises(ValueError):
-        BrightDataSERP(bright_data_api_key=KEY, response_format="short")
+        BrightDataSERP(**settings)
+
+
+# --- concise: the results only ---------------------------------------------------------
 
 
 @pytest.mark.parametrize("name", sorted(RECORDED))
@@ -163,7 +179,7 @@ def test_a_result_without_a_description_is_kept(rsps):
     }
     rsps.add(responses.POST, REQUEST_URL, body=json.dumps(page), status=200)
 
-    reply = json.loads(BrightDataSERP(bright_data_api_key=KEY).invoke({"query": "pizza"}))
+    reply = json.loads(BrightDataSERP().invoke({"query": "pizza"}))
 
     assert reply["organic"] == [
         {"link": "https://a.example/", "title": "A"},
@@ -204,7 +220,7 @@ def test_a_part_the_tool_has_never_seen_is_omitted_and_named(rsps):
     page["brand_new_part"] = [{"text": "x" * 50000}]
     rsps.add(responses.POST, REQUEST_URL, body=json.dumps(page), status=200)
 
-    output = BrightDataSERP(bright_data_api_key=KEY).invoke({"query": "pizza"})
+    output = BrightDataSERP().invoke({"query": "pizza"})
 
     assert "brand_new_part" in json.loads(output)["omitted"]
     assert "xxxxx" not in output
@@ -329,14 +345,14 @@ def test_a_page_with_no_next_page_has_no_next_start(rsps):
     page = {"general": {}, "organic": [{"link": "https://a.example/", "title": "A"}]}
     rsps.add(responses.POST, REQUEST_URL, body=json.dumps(page), status=200)
 
-    reply = json.loads(BrightDataSERP(bright_data_api_key=KEY).invoke({"query": "pizza"}))
+    reply = json.loads(BrightDataSERP().invoke({"query": "pizza"}))
 
     assert "next_start" not in reply and reply["omitted"] == ["general"]
 
 
 def test_start_is_sent_to_google_as_start_and_to_bing_as_first(rsps):
     rsps.add(responses.POST, REQUEST_URL, body=body_of("google-page2.json"), status=200)
-    tool = BrightDataSERP(bright_data_api_key=KEY)
+    tool = BrightDataSERP()
 
     tool.invoke({"query": "pizza", "start": 10})
     tool.invoke({"query": "pizza", "search_engine": "bing", "start": 11})
@@ -352,7 +368,7 @@ def test_a_search_without_start_sends_the_request_it_always_sent(rsps):
 
 
 def test_a_start_below_zero_is_refused_before_any_request(rsps):
-    output = BrightDataSERP(bright_data_api_key=KEY).invoke({"query": "pizza", "start": -1})
+    output = BrightDataSERP().invoke({"query": "pizza", "start": -1})
 
     assert "start must be" in output and "next_start" in output
     assert len(rsps.calls) == 0
@@ -362,19 +378,19 @@ def test_a_start_below_zero_is_refused_before_any_request(rsps):
 
 
 def test_the_model_can_page_and_cannot_choose_raw_html_or_the_whole_page():
-    tool = BrightDataSERP(bright_data_api_key=KEY)
+    tool = BrightDataSERP()
     offered = tool.args_schema.model_json_schema()["properties"]
 
     assert "start" in offered and "start" in tool.get_input_schema().model_fields
     assert "next_start" in offered["start"]["description"]
-    for name in ("parse_results", "response_format", "zone"):
+    for name in ("parse_results", "reply_format", "response_format", "zone"):
         assert name not in offered
         assert name not in tool.get_input_schema().model_fields
     assert "title, link and description" in tool.description and "next_start" in tool.description
 
 
 def test_parse_results_in_a_call_is_refused_with_what_to_do_instead(rsps):
-    tool = BrightDataSERP(bright_data_api_key=KEY)
+    tool = BrightDataSERP()
 
     for value in (False, True):
         output = tool.invoke({"query": "pizza", "parse_results": value})
@@ -390,7 +406,7 @@ def test_raw_html_set_on_the_tool_is_returned_as_it_arrived(rsps):
     html = "<html><body>" + "result " * 500 + "</body></html>"
     rsps.add(responses.POST, REQUEST_URL, body=html, status=200)
 
-    output = BrightDataSERP(bright_data_api_key=KEY, parse_results=False).invoke({"query": "pizza"})
+    output = BrightDataSERP(parse_results=False).invoke({"query": "pizza"})
 
     assert output == html
     assert "brd_json" not in json.loads(rsps.calls[0].request.body)["url"]
@@ -402,14 +418,14 @@ def test_raw_html_set_on_the_tool_is_returned_as_it_arrived(rsps):
 def test_a_reply_that_is_not_a_parsed_page_is_returned_as_it_arrived(rsps, body):
     rsps.add(responses.POST, REQUEST_URL, body=body, status=200)
 
-    assert BrightDataSERP(bright_data_api_key=KEY).invoke({"query": "pizza"}) == body
+    assert BrightDataSERP().invoke({"query": "pizza"}) == body
 
 
 def test_a_page_with_no_results_in_it_is_still_an_error(rsps):
     page = {"general": {}, "input": {}, "navigation": [], "pagination": {}}
     rsps.add(responses.POST, REQUEST_URL, body=json.dumps(page), status=200)
 
-    output = BrightDataSERP(bright_data_api_key=KEY).invoke({"query": "pizza"})
+    output = BrightDataSERP().invoke({"query": "pizza"})
 
     assert "no results in it" in output
 

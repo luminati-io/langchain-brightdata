@@ -202,7 +202,7 @@ def make_run(run: Dict[str, Any], key: str) -> Dict[str, Any]:
         # The grader checks that the tool returns Bright Data's reply to the character,
         # and the judge reads that reply. So the eval asks for the whole page, not for
         # the tool's default concise reply.
-        settings.setdefault("response_format", "full")
+        settings.setdefault("reply_format", "full")
         run_key = run["key"] if "key" in run else key
         if run_key is not None:
             settings["bright_data_api_key"] = run_key
