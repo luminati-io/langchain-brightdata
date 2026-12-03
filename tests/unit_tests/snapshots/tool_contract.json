@@ -18,10 +18,11 @@
     },
     "BrightDataWebFetch": {
       "name": "brightdata_web_fetch",
-      "description": "Read one web page and return its content as markdown, including pages that block ordinary requests. Use it when you have a URL and need what the page says. Input is the page URL.",
+      "description": "Read one web page and return its content as markdown, including pages that block ordinary requests. Use it when you have a URL and need what the page says. Input is the page URL. A long page comes in parts: each part ends with a line that gives the start value to pass to read the next part.",
       "args": {
         "url": "The full URL of the page to read, starting with https://",
-        "format": "How to return the page: \"markdown\" (default, best for reading), \"text\" (plain text) or \"html\" (the page source)."
+        "format": "How to return the page: \"markdown\" (default, best for reading) or \"text\" (plain text).",
+        "start": "To read the next part of a long page, pass the start value the previous reply gave."
       },
       "required": [
         "url"
@@ -47,7 +48,7 @@
     },
     "BrightDataSearchScrapers": {
       "name": "brightdata_search_scrapers",
-      "description": "Find Bright Data's ready-made scrapers for a website, with the inputs each one needs. Use it before collecting structured data from a known site, to learn which scraper fits and what to pass to it. It only finds scrapers; it does not run them. Query with 1 to 3 simple keywords: a site name and a data type, for example \"amazon reviews\" or \"linkedin profiles\". Leave out words like \"best\", \"scraper\" and \"data\".",
+      "description": "Find Bright Data's ready-made scrapers for a website, with the inputs each one needs. Use it before collecting structured data from a known site, to learn which scraper fits and what to pass to it. It only finds scrapers; it does not run them: each option gives the \"scraper\" and the \"params\" names to pass to brightdata_run_scraper. A field named in \"returns\" can be missing or empty in a record. Query with 1 to 3 simple keywords: a site name and a data type, for example \"amazon reviews\" or \"linkedin profiles\". Leave out words like \"best\", \"scraper\" and \"data\".",
       "args": {
         "query": "1 to 3 simple keywords: a site name and a data type, for example \"amazon reviews\". A dataset id such as \"gd_l7q7dkf244hwjntr0\" also works.",
         "limit": "How many scrapers to return, 1 to 10."
@@ -55,6 +56,18 @@
       "required": [
         "query"
       ]
+    },
+    "BrightDataRunScraper": {
+      "name": "brightdata_run_scraper",
+      "description": "Run one of Bright Data's ready-made scrapers and get its records as JSON. Use brightdata_search_scrapers first: copy the \"scraper\" of the option you want, and give a value for each name in its \"params\" (when \"params\" is [], for at least one name in its \"optional\"). One input per call. Take the names for \"fields\" from the \"returns\" of the search result. Records are paid for, so ask for no more than you need. The tool waits for a slow job to finish. If the answer still has status \"running\" and a job_id, call again with that job_id: that call waits for the job again.",
+      "args": {
+        "scraper": "Which scraper to run, copied from brightdata_search_scrapers: \"<dataset_id>/<method>\", for example \"gd_l95fol7l1ru6rlo116/discover_by_keyword\".",
+        "params": "The values that option needs, by name, for example {\"keyword\": \"coca cola 12 pack\", \"domain\": \"https://www.walmart.com\"}. One input per call.",
+        "limit": "The most records to return. For a discover_by_ method it is also how many Bright Data collects, and each record is paid for. For collect_by_url it only trims the reply: Bright Data collects every record of the URL.",
+        "fields": "Keep only these fields of each record.",
+        "job_id": "Pick up a job that was still running. Give it alone, without scraper and params."
+      },
+      "required": []
     }
   },
   "dataset_types": [

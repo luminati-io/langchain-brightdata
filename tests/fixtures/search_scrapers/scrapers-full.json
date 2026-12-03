@@ -1,0 +1,2377 @@
+[
+ {
+  "category": "business",
+  "description": "Public companies data from their LinkedIn company pages",
+  "domain": "linkedin.com",
+  "id": "gd_l1vikfnt1wgvvqz95w",
+  "name": "LinkedIn company information",
+  "scraper_type": [
+   "collect_by_url"
+  ],
+  "scrapers": {
+   "collect_by_url": {
+    "input_schema": [
+     {
+      "name": "url",
+      "required": true,
+      "type": "url"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_l1vikfnt1wgvvqz95w/pdp/configuration",
+    "output_fields": [
+     {
+      "description": "Unique to each company",
+      "name": "id",
+      "type": "text"
+     },
+     {
+      "description": "The name of the company",
+      "name": "name",
+      "type": "text"
+     },
+     {
+      "description": "The country where the company is located or headquartered",
+      "name": "country_code",
+      "type": "text"
+     },
+     {
+      "description": "General information about the company's locations",
+      "name": "locations",
+      "type": "array"
+     },
+     {
+      "description": "The number of followers the company has on LinkedIn",
+      "name": "followers",
+      "type": "number"
+     },
+     {
+      "description": "The number of employees listed on LinkedIn",
+      "name": "employees_in_linkedin",
+      "type": "number"
+     },
+     {
+      "description": "A description or summary of the company",
+      "name": "about",
+      "type": "text"
+     },
+     {
+      "description": "List of the company's specializations",
+      "name": "specialties",
+      "type": "text"
+     },
+     {
+      "description": "The number of employees in the company, as reported by the company",
+      "name": "company_size",
+      "type": "text"
+     },
+     {
+      "description": "The type of organization",
+      "name": "organization_type",
+      "type": "text"
+     },
+     {
+      "description": "The industries to which the company belongs",
+      "name": "industries",
+      "type": "text"
+     },
+     {
+      "description": "The official website of the company",
+      "name": "website",
+      "type": "text"
+     },
+     {
+      "description": "URL linking to the company's profile on Crunchbase",
+      "name": "crunchbase_url",
+      "type": "text"
+     },
+     {
+      "description": "The year in which the company was founded",
+      "name": "founded",
+      "type": "number"
+     },
+     {
+      "description": "A unique identifier for the company",
+      "name": "company_id",
+      "type": "text"
+     },
+     {
+      "description": "Additional information about the company's employees",
+      "name": "employees",
+      "type": "array"
+     },
+     {
+      "description": "The  location of the company's headquarters",
+      "name": "headquarters",
+      "type": "text"
+     },
+     {
+      "description": "URL that links to the banner photo associated with the company's LinkedIn page",
+      "name": "image",
+      "type": "url"
+     },
+     {
+      "description": "URL that links to the profile picture of the company's LinkedIn page",
+      "name": "logo",
+      "type": "text"
+     },
+     {
+      "description": "Information about similar companies",
+      "name": "similar",
+      "type": "array"
+     },
+     {
+      "description": "The URL or link to the company's LinkedIn page",
+      "name": "url",
+      "type": "url"
+     },
+     {
+      "description": "Information about the company's most recent posts on LinkedIn",
+      "name": "updates",
+      "type": "array"
+     },
+     {
+      "description": "The company's slogan",
+      "name": "slogan",
+      "type": "text"
+     },
+     {
+      "description": "Information about affiliated companies",
+      "name": "affiliated",
+      "type": "array"
+     },
+     {
+      "description": "Information related to the company's financial backing and investments",
+      "name": "funding",
+      "type": "object"
+     },
+     {
+      "description": "Information about the company's investors",
+      "name": "investors",
+      "type": "array"
+     },
+     {
+      "description": "Geographical location of the company",
+      "name": "formatted_locations",
+      "type": "array"
+     },
+     {
+      "description": "Information about the company's stock-related data. Include details such as the stock exchange where the company is listed (e.g., NYSE, NASDAQ)",
+      "name": "stock_info",
+      "type": "object"
+     },
+     {
+      "description": "The url of the directions provided by the company on linkedin",
+      "name": "get_directions_url",
+      "type": "array"
+     },
+     {
+      "description": "raw description in html",
+      "name": "description",
+      "type": "text"
+     },
+     {
+      "description": "Open-roles summary text extracted from LinkedIn",
+      "name": "additional_information",
+      "type": "text"
+     },
+     {
+      "description": "array of all relevant countries the company locate in",
+      "name": "country_codes_array",
+      "type": "array"
+     },
+     {
+      "description": "Number of alumni on LinkedIn",
+      "name": "alumni",
+      "type": "number"
+     },
+     {
+      "description": "Aggregated alumni insights",
+      "name": "alumni_information",
+      "type": "array"
+     },
+     {
+      "description": "Company website root domain",
+      "name": "website_simplified",
+      "type": "text"
+     },
+     {
+      "description": "Raw About text captured from the page",
+      "name": "unformatted_about",
+      "type": "text"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   }
+  },
+  "size": 55000000,
+  "use_cases": [
+   {
+    "categories": [
+     "Business Information"
+    ],
+    "description": "The use of a comprehensive dataset containing information about the largest companies in the world offers valuable insights for businesses, investors, researchers, and policymakers. This dataset encompasses a diverse range of information, including industry classification, geographical presence, market trends, and more. Such data is particularly useful for strategic decision-making, market analysis, and competitive benchmarking.",
+    "name": "Largest companies in the world",
+    "subsets_ids": [
+     "v_ljv3r1bg2asx6cb1ed"
+    ]
+   },
+   {
+    "categories": [
+     "Business Information"
+    ],
+    "description": "Utilizing LinkedIn's dataset on US companies offers valuable insights for various stakeholders. It provides essential information about industries, locations, and professional networks, supporting strategic decision-making, talent acquisition, and market analysis within the American business landscape.",
+    "name": "LinkedIn US companies",
+    "subsets_ids": [
+     "v_ljv3r1bg1re5527pto"
+    ]
+   },
+   {
+    "categories": [
+     "Computer Hardware Manufacturing"
+    ],
+    "description": "This subset includes detailed information on Computer Hardware Manufacturing companies, such as company size, locations, websites, employee count and more.",
+    "name": "Computer Hardware Manufacturing Companies",
+    "subsets_ids": [
+     "cs_1730639047954"
+    ]
+   },
+   {
+    "categories": [
+     "Followers"
+    ],
+    "description": "The subset containing LinkedIn information for companies with more than 1,000 followers is a valuable resource for marketers, business development professionals, and competitive analysts seeking to engage with or analyze popular companies on LinkedIn.",
+    "name": "LinkedIn companies with more than 1000 followers",
+    "subsets_ids": [
+     "cs_1730639536308"
+    ]
+   },
+   {
+    "categories": [
+     "Website"
+    ],
+    "description": "This subset includes details on companies that have provided a website link on their LinkedIn profile, along with information such as industry, company size, location, and more. The presence of a website indicates an official online presence, which can be leveraged for engagement or competitive research.",
+    "name": "Companies with Websites",
+    "subsets_ids": [
+     "cs_1730640388730"
+    ]
+   }
+  ]
+ },
+ {
+  "category": "ecomm",
+  "description": "eCommerce product Datasets, for amazon.com and product categories",
+  "domain": "amazon.com",
+  "id": "gd_l7q7dkf244hwjntr0",
+  "name": "Amazon products",
+  "scraper_type": [
+   "collect_by_url",
+   "discover_by_keyword",
+   "discover_by_category_url",
+   "discover_by_best_sellers_url",
+   "discover_by_upc"
+  ],
+  "scrapers": {
+   "collect_by_url": {
+    "input_schema": [
+     {
+      "name": "url",
+      "required": true,
+      "type": "url"
+     },
+     {
+      "name": "asin",
+      "required": false,
+      "type": "text"
+     },
+     {
+      "name": "origin_url",
+      "required": false,
+      "type": "url"
+     },
+     {
+      "name": "zipcode",
+      "required": false,
+      "type": "text"
+     },
+     {
+      "name": "language",
+      "required": false,
+      "type": "text"
+     },
+     {
+      "name": "all_variations",
+      "required": false,
+      "type": "boolean"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_l7q7dkf244hwjntr0/pdp/configuration",
+    "output_fields": [
+     {
+      "description": "Product title",
+      "name": "title",
+      "type": "text"
+     },
+     {
+      "description": "Seller name",
+      "name": "seller_name",
+      "type": "text"
+     },
+     {
+      "description": "Product brand",
+      "name": "brand",
+      "type": "text"
+     },
+     {
+      "description": "A brief description of the product",
+      "name": "description",
+      "type": "text"
+     },
+     {
+      "description": "Initial price",
+      "name": "initial_price",
+      "type": "price"
+     },
+     {
+      "description": "Currency of the product",
+      "name": "currency",
+      "type": "text"
+     },
+     {
+      "description": "Product availability",
+      "name": "availability",
+      "type": "text"
+     },
+     {
+      "description": "Number of reviews",
+      "name": "reviews_count",
+      "type": "number"
+     },
+     {
+      "description": "Product categories",
+      "name": "categories",
+      "type": "array"
+     },
+     {
+      "description": "Parent ASIN of the product",
+      "name": "parent_asin",
+      "type": "text"
+     },
+     {
+      "description": "Unique identifier for each product",
+      "name": "asin",
+      "type": "text"
+     },
+     {
+      "description": "Seller in the buy box",
+      "name": "buybox_seller",
+      "type": "text"
+     },
+     {
+      "description": "Number of sellers for the product",
+      "name": "number_of_sellers",
+      "type": "number"
+     },
+     {
+      "description": "Best sellers rank in the general category",
+      "name": "root_bs_rank",
+      "type": "number"
+     },
+     {
+      "description": "ISBN-10 identifier for books",
+      "name": "ISBN10",
+      "type": "text"
+     },
+     {
+      "description": "Number of answered questions",
+      "name": "answered_questions",
+      "type": "number"
+     },
+     {
+      "description": "URL of the product domain",
+      "name": "domain",
+      "type": "url"
+     },
+     {
+      "description": "Number of images",
+      "name": "images_count",
+      "type": "number"
+     },
+     {
+      "description": "URL that links directly to the product",
+      "name": "url",
+      "type": "url"
+     },
+     {
+      "description": "Number of videos",
+      "name": "video_count",
+      "type": "number"
+     },
+     {
+      "description": "URL that links directly to the product image",
+      "name": "image_url",
+      "type": "url"
+     },
+     {
+      "description": "Weight of the product",
+      "name": "item_weight",
+      "type": "text"
+     },
+     {
+      "description": "Product rating",
+      "name": "rating",
+      "type": "number"
+     },
+     {
+      "description": "Dimensions of the product",
+      "name": "product_dimensions",
+      "type": "text"
+     },
+     {
+      "description": "Unique identifier for each seller",
+      "name": "seller_id",
+      "type": "text"
+     },
+     {
+      "description": "URL that links directly to the product image",
+      "name": "image",
+      "type": "url"
+     },
+     {
+      "description": "Date when the product first became available",
+      "name": "date_first_available",
+      "type": "text"
+     },
+     {
+      "description": "Product discount information",
+      "name": "discount",
+      "type": "text"
+     },
+     {
+      "description": "Model number of the product",
+      "name": "model_number",
+      "type": "text"
+     },
+     {
+      "description": "Manufacturer of the product",
+      "name": "manufacturer",
+      "type": "text"
+     },
+     {
+      "description": "Department to which the product belongs",
+      "name": "department",
+      "type": "text"
+     },
+     {
+      "description": "Boolean indicating the presence of additional content",
+      "name": "plus_content",
+      "type": "boolean"
+     },
+     {
+      "description": "Universal Product Code",
+      "name": "upc",
+      "type": "text"
+     },
+     {
+      "description": "Boolean indicating the presence of videos",
+      "name": "video",
+      "type": "boolean"
+     },
+     {
+      "description": "Top review for the product",
+      "name": "top_review",
+      "type": "text"
+     },
+     {
+      "description": "Highest value of the final price when it is a range",
+      "name": "final_price_high",
+      "type": "price"
+     },
+     {
+      "description": "Final price of the product",
+      "name": "final_price",
+      "type": "price"
+     },
+     {
+      "description": "Details about the same product in different variations",
+      "name": "variations",
+      "type": "array"
+     },
+     {
+      "description": "Delivery-related information",
+      "name": "delivery",
+      "type": "array"
+     },
+     {
+      "description": "Product features",
+      "name": "features",
+      "type": "array"
+     },
+     {
+      "description": "Books format-related information",
+      "name": "format",
+      "type": "array"
+     },
+     {
+      "description": "Product price details",
+      "name": "buybox_prices",
+      "type": "object"
+     },
+     {
+      "description": "Input ASIN (currently inactive)",
+      "name": "input_asin",
+      "type": "text"
+     },
+     {
+      "description": "Ingredients of the product, relevant mostly for food products",
+      "name": "ingredients",
+      "type": "text"
+     },
+     {
+      "description": "Source page URL used to extract this record",
+      "name": "origin_url",
+      "type": "url"
+     },
+     {
+      "description": "Units bought in the past month (as shown by Amazon)",
+      "name": "bought_past_month",
+      "type": "number"
+     },
+     {
+      "description": "Indication if the product is still available",
+      "name": "is_available",
+      "type": "boolean"
+     },
+     {
+      "description": "best seller root category",
+      "name": "root_bs_category",
+      "type": "text"
+     },
+     {
+      "description": "best seller category",
+      "name": "bs_category",
+      "type": "text"
+     },
+     {
+      "description": "best seller rank in the specific category",
+      "name": "bs_rank",
+      "type": "number"
+     },
+     {
+      "description": "product badge. for example: #1 Best Seller or Amazons Choice",
+      "name": "badge",
+      "type": "text"
+     },
+     {
+      "description": "Best Sellers rank entries by subcategory",
+      "name": "subcategory_rank",
+      "type": "array"
+     },
+     {
+      "description": "Specifies if the product is amazons choice",
+      "name": "amazon_choice",
+      "type": "boolean"
+     },
+     {
+      "description": "URLs of the product images",
+      "name": "images",
+      "type": "array"
+     },
+     {
+      "description": "Full product details",
+      "name": "product_details",
+      "type": "array"
+     },
+     {
+      "description": "Breakdown of list/typical pricing and deal status",
+      "name": "prices_breakdown",
+      "type": "object"
+     },
+     {
+      "description": "Country of origin of the product",
+      "name": "country_of_origin",
+      "type": "text"
+     },
+     {
+      "description": "Brand-provided promotional media shown on the page",
+      "name": "from_the_brand",
+      "type": "array"
+     },
+     {
+      "description": "Media embedded in the product description section",
+      "name": "product_description",
+      "type": "array"
+     },
+     {
+      "description": "Seller storefront/profile URL on Amazon",
+      "name": "seller_url",
+      "type": "url"
+     },
+     {
+      "description": "customer_says",
+      "name": "customer_says",
+      "type": "text"
+     },
+     {
+      "description": "Sustainability badges/certifications with references",
+      "name": "sustainability_features",
+      "type": "array"
+     },
+     {
+      "description": "Whether the product shows the Climate Pledge Friendly badge",
+      "name": "climate_pledge_friendly",
+      "type": "boolean"
+     },
+     {
+      "description": "URLs of the products videos",
+      "name": "videos",
+      "type": "array"
+     },
+     {
+      "description": "Offers from other sellers for the same product",
+      "name": "other_sellers_prices",
+      "type": "array"
+     },
+     {
+      "description": "Direct media URL",
+      "name": "downloadable_videos",
+      "type": "array"
+     },
+     {
+      "description": "The Editorial Reviews of the book",
+      "name": "editorial_reviews",
+      "type": "array"
+     },
+     {
+      "description": "About the author information",
+      "name": "about_the_author",
+      "type": "text"
+     },
+     {
+      "description": "ZIP/postal code used for delivery and availability estimates",
+      "name": "zipcode",
+      "type": "text"
+     },
+     {
+      "description": "coupon",
+      "name": "coupon",
+      "type": "text"
+     },
+     {
+      "description": "sponsored",
+      "name": "sponsered",
+      "type": "boolean"
+     },
+     {
+      "description": "The products store URL",
+      "name": "store_url",
+      "type": "url"
+     },
+     {
+      "description": "Where the item ships from",
+      "name": "ships_from",
+      "type": "text"
+     },
+     {
+      "description": "City related to shipping or seller/location context",
+      "name": "city",
+      "type": "text"
+     },
+     {
+      "description": "Amazons Customers say summary extracted from reviews",
+      "name": "customers_say",
+      "type": "object"
+     },
+     {
+      "description": "Maximum quantity allowed to add to cart",
+      "name": "max_quantity_available",
+      "type": "number"
+     },
+     {
+      "description": "Variations and their possible values",
+      "name": "variations_values",
+      "type": "array"
+     },
+     {
+      "description": "Language of the product page/content",
+      "name": "language",
+      "type": "text"
+     },
+     {
+      "description": "Return policy text shown on the product page",
+      "name": "return_policy",
+      "type": "text"
+     },
+     {
+      "description": "Price information when the Buy Box is unavailable/inactive",
+      "name": "inactive_buy_box",
+      "type": "object"
+     },
+     {
+      "description": "The rating of the buy box seller",
+      "name": "buybox_seller_rating",
+      "type": "number"
+     },
+     {
+      "description": "Is it premium brand",
+      "name": "premium_brand",
+      "type": "boolean"
+     },
+     {
+      "description": "Does it have amazon prime delivery",
+      "name": "amazon_prime",
+      "type": "boolean"
+     },
+     {
+      "description": "coupon description",
+      "name": "coupon_description",
+      "type": "text"
+     },
+     {
+      "description": "all badges",
+      "name": "all_badges",
+      "type": "array"
+     },
+     {
+      "description": "Amazon Sponsored flag",
+      "name": "sponsored",
+      "type": "boolean"
+     },
+     {
+      "description": "Current variant attributes as name/value pairs",
+      "name": "variant_attributes",
+      "type": "array"
+     },
+     {
+      "description": "Safety Information",
+      "name": "safety_information",
+      "type": "text"
+     },
+     {
+      "description": "Best Sellers link entries by subcategory",
+      "name": "subcategory_link",
+      "type": "array"
+     },
+     {
+      "description": "all inactive buy box information",
+      "name": "all_inactive_buy_box",
+      "type": "array"
+     },
+     {
+      "description": "Indicates whether the badge is present",
+      "name": "is_frequently_returned_item_badge",
+      "type": "boolean"
+     },
+     {
+      "description": "The text shown inside the warning box",
+      "name": "frequently_returned_item_message",
+      "type": "text"
+     },
+     {
+      "description": "Indicates whether customers usually keep this item",
+      "name": "is_customers_usually_keep",
+      "type": "boolean"
+     },
+     {
+      "description": "Title of the badge",
+      "name": "title_badge",
+      "type": "text"
+     },
+     {
+      "description": "review_videos",
+      "name": "review_videos",
+      "type": "array"
+     },
+     {
+      "description": "Units bought in the past month (as displayed by Amazon), in text format.",
+      "name": "bought_past_month_text",
+      "type": "text"
+     },
+     {
+      "description": "Indicates whether the product is tagged as high price.",
+      "name": "is_high_price",
+      "type": "boolean"
+     },
+     {
+      "description": "Captures the supplementary marketing/highlight text that Amazon renders directly after the product title on the product page",
+      "name": "title_highlight",
+      "type": "text"
+     },
+     {
+      "description": "The actual product title as defined by the seller/brand, excluding any Amazon-rendered highlight text that may appear next to/after it on the page",
+      "name": "title_clean",
+      "type": "text"
+     },
+     {
+      "description": "Structured breakdown of the \"Customers say\" section",
+      "name": "customers_say_topics",
+      "type": "array"
+     },
+     {
+      "description": "Product brand URL",
+      "name": "brand_url",
+      "type": "url"
+     },
+     {
+      "description": "The condition of a product variant (e.g., New, Renewed, Refurbished - Excellent).",
+      "name": "variant_condition",
+      "type": "text"
+     },
+     {
+      "description": "Indicates whether the product is Premium A+",
+      "name": "is_aplus_premium",
+      "type": "boolean"
+     },
+     {
+      "description": "Buying option type",
+      "name": "buying_option_type",
+      "type": "text"
+     },
+     {
+      "description": "Product's checkout promotion",
+      "name": "amazon_checkout_promotion",
+      "type": "object"
+     },
+     {
+      "description": "Selected format",
+      "name": "selected_format",
+      "type": "text"
+     },
+     {
+      "description": "Reviews breakdown",
+      "name": "reviews_breakdown",
+      "type": "array"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   },
+   "discover_by_best_sellers_url": {
+    "input_schema": [
+     {
+      "name": "category_url",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "name": "collect_child_categories",
+      "required": false,
+      "type": "boolean"
+     },
+     {
+      "name": "zipcode",
+      "required": false,
+      "type": "text"
+     },
+     {
+      "name": "all_variations",
+      "required": false,
+      "type": "boolean"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_l7q7dkf244hwjntr0/best_sellers_url/configuration",
+    "output_fields": [
+     {
+      "name": "asin",
+      "type": "text"
+     },
+     {
+      "name": "url",
+      "type": "url"
+     },
+     {
+      "name": "origin_url",
+      "type": "url"
+     },
+     {
+      "description": "zipcode",
+      "name": "zipcode",
+      "type": "text"
+     },
+     {
+      "name": "input",
+      "type": "input"
+     },
+     {
+      "name": "warning",
+      "type": "warning"
+     },
+     {
+      "name": "warning_code",
+      "type": "warning_code"
+     },
+     {
+      "name": "error",
+      "type": "error"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   },
+   "discover_by_category_url": {
+    "input_schema": [
+     {
+      "name": "url",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "name": "sort_by",
+      "required": false,
+      "type": "text"
+     },
+     {
+      "name": "zipcode",
+      "required": false,
+      "type": "text"
+     },
+     {
+      "name": "all_variation",
+      "required": false,
+      "type": "boolean"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_l7q7dkf244hwjntr0/category_url/configuration",
+    "output_fields": [
+     {
+      "name": "asin",
+      "type": "text"
+     },
+     {
+      "name": "url",
+      "type": "url"
+     },
+     {
+      "description": "zipcode",
+      "name": "zipcode",
+      "type": "text"
+     },
+     {
+      "description": "input pdp",
+      "name": "all_variation",
+      "type": "boolean"
+     },
+     {
+      "name": "input",
+      "type": "input"
+     },
+     {
+      "name": "warning",
+      "type": "warning"
+     },
+     {
+      "name": "warning_code",
+      "type": "warning_code"
+     },
+     {
+      "name": "error",
+      "type": "error"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   },
+   "discover_by_keyword": {
+    "input_schema": [
+     {
+      "name": "keyword",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "name": "zipcode",
+      "required": false,
+      "type": "text"
+     },
+     {
+      "name": "all_variations",
+      "required": false,
+      "type": "boolean"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_l7q7dkf244hwjntr0/keyword/configuration",
+    "output_fields": [
+     {
+      "name": "asin",
+      "type": "text"
+     },
+     {
+      "name": "url",
+      "type": "url"
+     },
+     {
+      "name": "origin_url",
+      "type": "url"
+     },
+     {
+      "description": "zipcode",
+      "name": "zipcode",
+      "type": "text"
+     },
+     {
+      "name": "input",
+      "type": "input"
+     },
+     {
+      "name": "warning",
+      "type": "warning"
+     },
+     {
+      "name": "warning_code",
+      "type": "warning_code"
+     },
+     {
+      "name": "error",
+      "type": "error"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   },
+   "discover_by_upc": {
+    "input_schema": [
+     {
+      "name": "upc",
+      "required": false,
+      "type": "text"
+     },
+     {
+      "name": "zipcode",
+      "required": false,
+      "type": "text"
+     },
+     {
+      "name": "all_variations",
+      "required": false,
+      "type": "boolean"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_l7q7dkf244hwjntr0/upc/configuration",
+    "output_fields": [
+     {
+      "description": "url",
+      "name": "url",
+      "type": "url"
+     },
+     {
+      "description": "zipcode",
+      "name": "zipcode",
+      "type": "text"
+     },
+     {
+      "description": "all_variations",
+      "name": "all_variations",
+      "type": "boolean"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   }
+  },
+  "size": 300000000,
+  "use_cases": [
+   {
+    "categories": [
+     "E-commerce",
+     "Highly Rated",
+     "Sellers"
+    ],
+    "description": "The subset focusing on best sellers provides critical insights for both consumers and e-commerce businesses. For consumers, this dataset serves as a valuable tool for discovering the most popular and highly-rated products across various categories. It aids in making informed purchasing decisions and staying updated with the latest market trends. E-commerce businesses and sellers can use this dataset to gain a competitive advantage by understanding the types of products that are currently in high demand. It supports inventory optimization, pricing strategies, and product development, ensuring businesses stay in tune with customer preferences and market dynamics.",
+    "name": "Amazon best sellers",
+    "subsets_ids": [
+     "cs_1690813099840"
+    ]
+   },
+   {
+    "categories": [
+     "E-commerce",
+     "Highly Rated",
+     "Products"
+    ],
+    "description": "The subset highlighting top-rated products is a valuable resource for both consumers and e-commerce businesses. For consumers, this dataset is a trusted guide for finding products with exceptional quality and customer satisfaction. It enables shoppers to make informed decisions based on the experiences and feedback of other customers. E-commerce businesses can leverage this dataset to identify market trends and product categories that consistently receive high ratings. By offering or promoting such products, businesses can enhance their reputation, boost sales, and build customer trust. This dataset supports data-driven decisions for consumers and strategic product selections for e-commerce enterprises.",
+    "name": "Top Rating Products",
+    "subsets_ids": [
+     "cs_1697616234645"
+    ]
+   },
+   {
+    "categories": [
+     "Electronics ",
+     "Products"
+    ],
+    "description": "This dataset includes detailed information on various electronics products, such as product descriptions, prices, ratings, seller details, and more.",
+    "name": "Electronics products",
+    "subsets_ids": [
+     "cs_1727166178207"
+    ]
+   },
+   {
+    "categories": [
+     "Images",
+     "Products"
+    ],
+    "description": "The subset containing Amazon products with images is a valuable resource for e-commerce analysts, marketers, and sellers who want to analyze or showcase product listings with visual content.",
+    "name": "Products with Images",
+    "subsets_ids": [
+     "cs_1730640776735"
+    ]
+   },
+   {
+    "categories": [
+     "Reviews",
+     "Products"
+    ],
+    "description": "This subset includes Amazon products that have garnered significant customer feedback, featuring information such as product descriptions, price, ratings, review count, and category. Products with more than 100 reviews typically reflect higher popularity and a stronger track record, allowing for deeper analysis of customer satisfaction and product performance.",
+    "name": "Products with More Than 100 Reviews",
+    "subsets_ids": [
+     "cs_1730715061733"
+    ]
+   }
+  ]
+ },
+ {
+  "category": "ecomm",
+  "domain": "walmart.com",
+  "id": "gd_l95fol7l1ru6rlo116",
+  "name": "Walmart - products ",
+  "scraper_type": [
+   "collect_by_url",
+   "discover_by_category_url",
+   "discover_by_keyword",
+   "discover_by_sku"
+  ],
+  "scrapers": {
+   "collect_by_url": {
+    "input_schema": [
+     {
+      "name": "url",
+      "required": true,
+      "type": "url"
+     },
+     {
+      "name": "all_variations",
+      "required": false,
+      "type": "boolean"
+     },
+     {
+      "name": "zipcode",
+      "required": false,
+      "type": "text"
+     },
+     {
+      "name": "store_id",
+      "required": false,
+      "type": "number"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_l95fol7l1ru6rlo116/pdp/configuration",
+    "output_fields": [
+     {
+      "description": "URL representing the product link",
+      "name": "url",
+      "type": "url"
+     },
+     {
+      "description": "Price of the product",
+      "name": "final_price",
+      "type": "price"
+     },
+     {
+      "description": "Stock Keeping Unit (SKU) for product identification",
+      "name": "sku",
+      "type": "text"
+     },
+     {
+      "description": "Currency used for the product price",
+      "name": "currency",
+      "type": "text"
+     },
+     {
+      "description": "Global Trade Item Number (GTIN) for product identification",
+      "name": "gtin",
+      "type": "text"
+     },
+     {
+      "description": "Array of objects representing product specifications. Each object includes name and value",
+      "name": "specifications",
+      "type": "array"
+     },
+     {
+      "description": "Array of URLs representing product images",
+      "name": "image_urls",
+      "type": "array"
+     },
+     {
+      "description": "Object representing top reviews, including negative and positive reviews. Each review includes rating and review text",
+      "name": "top_reviews",
+      "type": "object"
+     },
+     {
+      "description": "Object representing the distribution of ratings in stars, from one star to five stars",
+      "name": "rating_stars",
+      "type": "object"
+     },
+     {
+      "description": "Array of related pages associated with the product",
+      "name": "related_pages",
+      "type": "array"
+     },
+     {
+      "description": "Boolean indicating product availability for delivery",
+      "name": "available_for_delivery",
+      "type": "boolean"
+     },
+     {
+      "description": "Boolean indicating product availability for pickup",
+      "name": "available_for_pickup",
+      "type": "boolean"
+     },
+     {
+      "description": "Text representing the product brand",
+      "name": "brand",
+      "type": "text"
+     },
+     {
+      "description": "Array of objects representing breadcrumb links. Each object includes URL and name",
+      "name": "breadcrumbs",
+      "type": "array"
+     },
+     {
+      "description": "The category IDs associated with the product",
+      "name": "category_ids",
+      "type": "text"
+     },
+     {
+      "description": "Number indicating the count of reviews for the product",
+      "name": "review_count",
+      "type": "number"
+     },
+     {
+      "description": "Text representing the product description",
+      "name": "description",
+      "type": "text"
+     },
+     {
+      "description": "The unique identifier of the product",
+      "name": "product_id",
+      "type": "text"
+     },
+     {
+      "description": "The name of the product",
+      "name": "product_name",
+      "type": "text"
+     },
+     {
+      "description": "Tags associated with product reviews",
+      "name": "review_tags",
+      "type": "array"
+     },
+     {
+      "description": "URL representing the category link associated with the product",
+      "name": "category_url",
+      "type": "url"
+     },
+     {
+      "description": "The name of the category associated with the product",
+      "name": "category_name",
+      "type": "text"
+     },
+     {
+      "description": "The path of the category associated with the product",
+      "name": "category_path",
+      "type": "text"
+     },
+     {
+      "description": "URL link associated with the product",
+      "name": "root_category_url",
+      "type": "url"
+     },
+     {
+      "description": "The name of the root category associated with the product",
+      "name": "root_category_name",
+      "type": "text"
+     },
+     {
+      "description": "Universal Product Code (UPC) of the product",
+      "name": "upc",
+      "type": "text"
+     },
+     {
+      "description": "Tags associated with the product",
+      "name": "tags",
+      "type": "array"
+     },
+     {
+      "description": "The main product image",
+      "name": "main_image",
+      "type": "image"
+     },
+     {
+      "description": "The overall rating of the product",
+      "name": "rating",
+      "type": "number"
+     },
+     {
+      "description": "The unit price of the product",
+      "name": "unit_price",
+      "type": "number"
+     },
+     {
+      "description": "The unit of measurement for the product",
+      "name": "unit",
+      "type": "text"
+     },
+     {
+      "description": "The aisle where the product is located",
+      "name": "aisle",
+      "type": "text"
+     },
+     {
+      "description": "Information about free returns for the product",
+      "name": "free_returns",
+      "type": "text"
+     },
+     {
+      "description": "The sizes available for the product",
+      "name": "sizes",
+      "type": "array"
+     },
+     {
+      "description": "The colors available for the product",
+      "name": "colors",
+      "type": "array"
+     },
+     {
+      "description": "Seller of the product",
+      "name": "seller",
+      "type": "text"
+     },
+     {
+      "description": "Array of objects representing other attributes. Each object includes name and value",
+      "name": "other_attributes",
+      "type": "array"
+     },
+     {
+      "description": "Array of objects representing customer reviews. Each review includes name, title, review text, and rating",
+      "name": "customer_reviews",
+      "type": "array"
+     },
+     {
+      "description": "Nutrition information",
+      "name": "nutrition_information",
+      "type": "array"
+     },
+     {
+      "description": "Ingredients of the product, relevant for food products mostly",
+      "name": "ingredients",
+      "type": "text"
+     },
+     {
+      "description": "the price before the discount if exists",
+      "name": "initial_price",
+      "type": "number"
+     },
+     {
+      "description": "the discount in value or percentage",
+      "name": "discount",
+      "type": "text"
+     },
+     {
+      "description": "Detailed ingredient list grouped by ingredient type",
+      "name": "ingredients_full",
+      "type": "array"
+     },
+     {
+      "description": "Product categories",
+      "name": "categories",
+      "type": "array"
+     },
+     {
+      "description": "The brand's Walmart store URL",
+      "name": "brand_walmart_url",
+      "type": "url"
+     },
+     {
+      "description": "The item's condition",
+      "name": "condition",
+      "type": "text"
+     },
+     {
+      "description": "Is the item returnable",
+      "name": "is_returnable",
+      "type": "boolean"
+     },
+     {
+      "description": "The number of ratings",
+      "name": "rating_count",
+      "type": "number"
+     },
+     {
+      "description": "The number of reviews",
+      "name": "reviews_count",
+      "type": "number"
+     },
+     {
+      "description": "Short description of the product",
+      "name": "short_description",
+      "type": "text"
+     },
+     {
+      "description": "The product's variants",
+      "name": "variants",
+      "type": "array"
+     },
+     {
+      "description": "The product's videos",
+      "name": "videos",
+      "type": "array"
+     },
+     {
+      "description": "The product's identifiers",
+      "name": "product_identifiers",
+      "type": "object"
+     },
+     {
+      "description": "Name of the Walmart store",
+      "name": "store_name",
+      "type": "text"
+     },
+     {
+      "description": "Location/address of the Walmart store",
+      "name": "store_location",
+      "type": "text"
+     },
+     {
+      "description": "Name of the retailer",
+      "name": "retailer",
+      "type": "text"
+     },
+     {
+      "description": "Price range for products with multiple variants",
+      "name": "price_range",
+      "type": "text"
+     },
+     {
+      "description": "Availability status text as displayed on the product page",
+      "name": "availability_text",
+      "type": "text"
+     },
+     {
+      "description": "Full text of promotional offers applied to the product",
+      "name": "promotion_fulltext",
+      "type": "text"
+     },
+     {
+      "description": "Whether the product is currently available for purchase",
+      "name": "is_available",
+      "type": "boolean"
+     },
+     {
+      "description": "Seller information including name, ID, and storefront URL",
+      "name": "seller_info",
+      "type": "array"
+     },
+     {
+      "description": "Variant attribute types with their available values",
+      "name": "variant_attribute",
+      "type": "array"
+     },
+     {
+      "description": "breadcrumb",
+      "name": "breadcrumb_text",
+      "type": "text"
+     },
+     {
+      "description": "The specific variant",
+      "name": "variant",
+      "type": "object"
+     },
+     {
+      "description": "Current product variant type and value pairs",
+      "name": "product_variant",
+      "type": "array"
+     },
+     {
+      "description": "The variant iD",
+      "name": "variant_id",
+      "type": "text"
+     },
+     {
+      "description": "shipping availability date",
+      "name": "shipping_availability_date",
+      "type": "date"
+     },
+     {
+      "description": "shipping availability date",
+      "name": "max_shipping_availability_date",
+      "type": "date"
+     },
+     {
+      "description": "store delivery date",
+      "name": "store_delivery_date",
+      "type": "date"
+     },
+     {
+      "description": "max store delivery date",
+      "name": "max_store_delivery_date",
+      "type": "date"
+     },
+     {
+      "description": "Product category path as text, derived from breadcrumbs or breadcrumb_text joined with ' > '",
+      "name": "product_category",
+      "type": "text"
+     },
+     {
+      "description": "Original/regular price of the product. Use initial_price if exists, otherwise use final_price",
+      "name": "price",
+      "type": "price"
+     },
+     {
+      "description": "Sale/discounted price of the product. Use final_price when initial_price exists, otherwise null",
+      "name": "sale_price",
+      "type": "price"
+     },
+     {
+      "description": "Product availability status: 'in_stock' or 'out_of_stock', derived from is_available boolean",
+      "name": "availability",
+      "type": "text"
+     },
+     {
+      "description": "Expected availability/shipping date, derived from shipping_availability_date",
+      "name": "availability_date",
+      "type": "text"
+     },
+     {
+      "description": "Group identifier for product variants, derived from product_id",
+      "name": "group_id",
+      "type": "text"
+     },
+     {
+      "description": "Indicates if the product listing has multiple variations, derived from variants array",
+      "name": "listing_has_variations",
+      "type": "boolean"
+     },
+     {
+      "description": "Current variant attributes for this product, derived from product_variant with type→name mapping",
+      "name": "variant_attributes",
+      "type": "array"
+     },
+     {
+      "description": "NAI-formatted variant data grouped by variant type, restructured from variants and variant_attribute",
+      "name": "variants_details",
+      "type": "array"
+     },
+     {
+      "description": "URL to the seller's page, extracted from seller_info array",
+      "name": "seller_url",
+      "type": "text"
+     },
+     {
+      "description": "URL to the seller's privacy policy",
+      "name": "seller_privacy_policy",
+      "type": "text"
+     },
+     {
+      "description": "URL to the seller's terms of service",
+      "name": "seller_tos",
+      "type": "text"
+     },
+     {
+      "description": "Return policy information, derived from free_returns field",
+      "name": "return_policy",
+      "type": "text"
+     },
+     {
+      "description": "Number of days allowed for returns, extracted from free_returns text (e.g., '90 days' → 90)",
+      "name": "return_window",
+      "type": "number"
+     },
+     {
+      "description": "List of country codes where product is available",
+      "name": "target_countries",
+      "type": "array"
+     },
+     {
+      "description": "Country code where the store is located",
+      "name": "store_country",
+      "type": "text"
+     },
+     {
+      "description": "List of category URLs extracted from breadcrumbs array",
+      "name": "category_urls",
+      "type": "array"
+     },
+     {
+      "description": "Manufacturer part number (max 70 chars)",
+      "name": "mpn",
+      "type": "text"
+     },
+     {
+      "description": "Bullet points from the product details",
+      "name": "product_details",
+      "type": "array"
+     },
+     {
+      "description": "The unique identifier assigned to a specific Walmart store location, used to retrieve store-specific inventory, pricing, and pickup availability for a given product.",
+      "name": "store_id",
+      "type": "number"
+     },
+     {
+      "description": "Order Limit per seller",
+      "name": "order_limit",
+      "type": "number"
+     },
+     {
+      "description": "Seller ID",
+      "name": "seller_id",
+      "type": "text"
+     },
+     {
+      "description": "Fulfillment type",
+      "name": "Fulfillment_type",
+      "type": "text"
+     },
+     {
+      "description": "review_images",
+      "name": "review_images",
+      "type": "array"
+     },
+     {
+      "description": "review_videos",
+      "name": "review_videos",
+      "type": "array"
+     },
+     {
+      "description": "Key item features",
+      "name": "key_item_features",
+      "type": "array"
+     },
+     {
+      "description": "Indications",
+      "name": "indications",
+      "type": "array"
+     },
+     {
+      "description": "Warranty",
+      "name": "warranty",
+      "type": "text"
+     },
+     {
+      "description": "Warnings",
+      "name": "warnings",
+      "type": "text"
+     },
+     {
+      "description": "Directions",
+      "name": "directions",
+      "type": "array"
+     },
+     {
+      "description": "About the brand table data",
+      "name": "about_the_brand_table",
+      "type": "array"
+     },
+     {
+      "description": "Product page URL from Walmart's internal item data.",
+      "name": "product_url",
+      "type": "text"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   },
+   "discover_by_category_url": {
+    "input_schema": [
+     {
+      "name": "category_url",
+      "required": true,
+      "type": "url"
+     },
+     {
+      "name": "all_variations",
+      "required": false,
+      "type": "boolean"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_l95fol7l1ru6rlo116/category_url/configuration",
+    "output_fields": [
+     {
+      "name": "url",
+      "type": "url"
+     },
+     {
+      "description": "all_variations",
+      "name": "all_variations",
+      "type": "boolean"
+     },
+     {
+      "name": "input",
+      "type": "input"
+     },
+     {
+      "name": "warning",
+      "type": "warning"
+     },
+     {
+      "name": "warning_code",
+      "type": "warning_code"
+     },
+     {
+      "name": "error",
+      "type": "error"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   },
+   "discover_by_keyword": {
+    "input_schema": [
+     {
+      "name": "keyword",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "name": "domain",
+      "required": true,
+      "type": "url"
+     },
+     {
+      "name": "all_variations",
+      "required": false,
+      "type": "boolean"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_l95fol7l1ru6rlo116/keyword/configuration",
+    "output_fields": [
+     {
+      "name": "url",
+      "type": "url"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   },
+   "discover_by_sku": {
+    "input_schema": [
+     {
+      "name": "sku",
+      "required": false,
+      "type": "text"
+     },
+     {
+      "name": "all_variations",
+      "required": false,
+      "type": "boolean"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_l95fol7l1ru6rlo116/sku/configuration",
+    "output_fields": [
+     {
+      "name": "url",
+      "type": "url"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   }
+  },
+  "use_cases": [
+   {
+    "categories": [
+     "Top Rated"
+    ],
+    "description": "Explore the pinnacle of consumer satisfaction with our Walmart dataset, meticulously filtered to showcase only the top-rated products. Gain a comprehensive snapshot of new products, categories, pricing details, and invaluable consumer reviews within the Walmart marketplace. Whether you're seeking to refine your product inventory, anticipate increased demand, or formulate a pricing strategy, this specialized dataset offers a targeted view of the highest-rated offerings. Elevate your market intelligence by honing in on consumer sentiment and identifying top-performing products, empowering your business with the insights needed to stay ahead in the competitive retail landscape",
+    "name": "Top Rated",
+    "subsets_ids": [
+     "cs_1695291514650"
+    ]
+   },
+   {
+    "description": "Dive into the wealth of consumer feedback with our Walmart dataset, meticulously filtered to showcase the most reviewed products. This dataset provides a comprehensive overview of new products, categories, pricing details, and a multitude of consumer reviews, highlighting the items that have garnered the most attention. Uncover valuable insights into consumer preferences, identify popular trends, and refine your product strategy based on the experiences of a broad user base. Whether you're looking to understand product performance or refine your offerings based on real-world feedback, this dataset offers a detailed perspective on the products that have captured the attention and opinions of a large audience within the Walmart marketplace.",
+    "name": "Most Reviewed",
+    "subsets_ids": [
+     "cs_1695291596747"
+    ]
+   }
+  ]
+ },
+ {
+  "category": "ecomm",
+  "domain": "amazon.com",
+  "id": "gd_le8e811kzy4ggddlq",
+  "name": "Amazon Reviews",
+  "scraper_type": [
+   "collect_by_url"
+  ],
+  "scrapers": {
+   "collect_by_url": {
+    "input_schema": [
+     {
+      "name": "url",
+      "required": true,
+      "type": "url"
+     },
+     {
+      "name": "reviews_to_not_include",
+      "required": false,
+      "type": "array"
+     },
+     {
+      "name": "max_reviews",
+      "required": false,
+      "type": "number"
+     },
+     {
+      "name": "variation_specific",
+      "required": false,
+      "type": "boolean"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_le8e811kzy4ggddlq/pdp/configuration",
+    "output_fields": [
+     {
+      "description": "The URL or link to the review on Amazon",
+      "name": "url",
+      "type": "url"
+     },
+     {
+      "description": " The name of the product",
+      "name": "product_name",
+      "type": "text"
+     },
+     {
+      "description": "The average rating of the product",
+      "name": "product_rating",
+      "type": "number"
+     },
+     {
+      "description": "Object representing the breakdown of product ratings",
+      "name": "product_rating_object",
+      "type": "object"
+     },
+     {
+      "description": "The maximum product rating",
+      "name": "product_rating_max",
+      "type": "number"
+     },
+     {
+      "description": "The rating given by the reviewer for the product",
+      "name": "rating",
+      "type": "number"
+     },
+     {
+      "description": "The name of the person who wrote the review",
+      "name": "author_name",
+      "type": "text"
+     },
+     {
+      "description": "The Amazon Standard Identification Number of the product",
+      "name": "asin",
+      "type": "text"
+     },
+     {
+      "description": "The total count of ratings for the product",
+      "name": "product_rating_count",
+      "type": "number"
+     },
+     {
+      "description": "The header or title of the review",
+      "name": "review_header",
+      "type": "text"
+     },
+     {
+      "description": "The unique identifier for each review",
+      "name": "review_id",
+      "type": "text"
+     },
+     {
+      "description": "The textual content of the review",
+      "name": "review_text",
+      "type": "text"
+     },
+     {
+      "description": "The unique identifier for the review author",
+      "name": "author_id",
+      "type": "text"
+     },
+     {
+      "description": "Link to the author's profile or page",
+      "name": "author_link",
+      "type": "url"
+     },
+     {
+      "description": "Any badge or recognition associated with the review author",
+      "name": "badge",
+      "type": "text"
+     },
+     {
+      "description": "The brand of the product being reviewed",
+      "name": "brand",
+      "type": "text"
+     },
+     {
+      "description": "The date when the review was posted",
+      "name": "review_posted_date",
+      "type": "text"
+     },
+     {
+      "description": "The country associated with the reviewer",
+      "name": "review_country",
+      "type": "text"
+     },
+     {
+      "description": "Any images attached to the review",
+      "name": "review_images",
+      "type": "array"
+     },
+     {
+      "description": " The count of users who found the review helpful",
+      "name": "helpful_count",
+      "type": "number"
+     },
+     {
+      "description": "is_amazon_vine",
+      "name": "is_amazon_vine",
+      "type": "boolean"
+     },
+     {
+      "description": "is_verified",
+      "name": "is_verified",
+      "type": "boolean"
+     },
+     {
+      "description": "variant_asin",
+      "name": "variant_asin",
+      "type": "text"
+     },
+     {
+      "description": "variant_name",
+      "name": "variant_name",
+      "type": "text"
+     },
+     {
+      "description": "videos",
+      "name": "videos",
+      "type": "array"
+     },
+     {
+      "description": "The product's categories",
+      "name": "categories",
+      "type": "array"
+     },
+     {
+      "description": "The product's department",
+      "name": "department",
+      "type": "text"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   }
+  },
+  "use_cases": [
+   {
+    "categories": [
+     "Review information"
+    ],
+    "description": "The 'Amazon Reviews' dataset subset focusing on \"Reviews with Ratings Greater Than 4.5\" refines the dataset to specifically concentrate on reviews where the overall product rating is greater than 4.5. This curated subset is designed for individuals and analysts interested in exploring and analyzing high-rated reviews on Amazon.\n\nAttributes within this subset include those related to reviews with high ratings, such as URL, product name, product rating, rating object, maximum rating, individual review rating, author name, ASIN (Amazon Standard Identification Number), product rating count, product reviews number, review header, review ID, review text, author ID, author link, badge, brand, review posted date, review country, review images, and helpful count.\n\nExploring this subset allows users to focus on reviews where customers have given high ratings (greater than 4.5), providing insights into well-received products and positive customer experiences on Amazon.",
+    "name": "Amazon Reviews rating greater than 4.5 ",
+    "subsets_ids": [
+     "cs_1703688493500"
+    ]
+   },
+   {
+    "categories": [
+     "Review information"
+    ],
+    "description": "The 'Amazon Reviews' dataset subset focusing on \"Reviews from the USA\" refines the dataset to specifically concentrate on reviews where the review country is the United States. This curated subset is designed for individuals and analysts interested in exploring and analyzing reviews specifically from customers in the USA.\n\nAttributes within this subset include those related to reviews from the USA, such as URL, product name, product rating, rating object, maximum rating, individual review rating, author name, ASIN (Amazon Standard Identification Number), product rating count, product reviews number, review header, review ID, review text, author ID, author link, badge, brand, review posted date, review country (USA), review images, and helpful count.\n\nExploring this subset allows users to focus on reviews from the United States, providing insights into customer experiences and sentiments specifically within the American market.",
+    "name": "Amazon Review country USA",
+    "subsets_ids": [
+     "cs_1703688596943"
+    ]
+   }
+  ]
+ },
+ {
+  "category": "ecomm",
+  "description": "Context:\nAmazon product search dataset that will feature one to many based on keyword or search URL\n",
+  "domain": "amazon.com",
+  "id": "gd_lwdb4vjm1ehb499uxs",
+  "name": "Amazon products search",
+  "scraper_type": [
+   "collect_by_url"
+  ],
+  "scrapers": {
+   "collect_by_url": {
+    "input_schema": [
+     {
+      "name": "keyword",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "name": "url",
+      "required": true,
+      "type": "url"
+     },
+     {
+      "name": "pages_to_search",
+      "required": false,
+      "type": "number"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_lwdb4vjm1ehb499uxs/pdp/configuration",
+    "output_fields": [
+     {
+      "description": "Unique identifier for each product",
+      "name": "asin",
+      "type": "text"
+     },
+     {
+      "description": "URL that links directly to the product",
+      "name": "url",
+      "type": "url"
+     },
+     {
+      "description": "Product name",
+      "name": "name",
+      "type": "text"
+     },
+     {
+      "description": "Indicates if the product listing is a sponsored/paid advertisement placement",
+      "name": "sponsored",
+      "type": "text"
+     },
+     {
+      "description": "Initial/original price of the product before any discount",
+      "name": "initial_price",
+      "type": "number"
+     },
+     {
+      "description": "Final price of the product after any applicable discount",
+      "name": "final_price",
+      "type": "number"
+     },
+     {
+      "description": "Currency code in which the product price is denominated",
+      "name": "currency",
+      "type": "text"
+     },
+     {
+      "description": "Number of times the product was sold",
+      "name": "sold",
+      "type": "number"
+     },
+     {
+      "description": "Average product rating from customer reviews (1-5 scale)",
+      "name": "rating",
+      "type": "number"
+     },
+     {
+      "description": "Total number of customer ratings the product has received",
+      "name": "num_ratings",
+      "type": "number"
+     },
+     {
+      "description": "Details about the same product in different variations (e.g., color, size, style options)",
+      "name": "variations",
+      "type": "array"
+     },
+     {
+      "description": "Product badge displayed on listing (e.g., '#1 Best Seller', 'Amazon's Choice', 'Limited time deal')",
+      "name": "badge",
+      "type": "text"
+     },
+     {
+      "description": "Store/seller business type badge (e.g., 'Small Business', 'Black-owned business')",
+      "name": "business_type",
+      "type": "text"
+     },
+     {
+      "description": "Brand name of the product",
+      "name": "brand",
+      "type": "text"
+     },
+     {
+      "description": "Delivery-related information including delivery dates, shipping options, and conditions",
+      "name": "delivery",
+      "type": "array"
+     },
+     {
+      "description": "Search keyword/query used to find the product",
+      "name": "keyword",
+      "type": "text"
+     },
+     {
+      "description": "URL that links directly to the product image",
+      "name": "image",
+      "type": "url"
+     },
+     {
+      "description": "URL of the Amazon regional domain where the product was listed",
+      "name": "domain",
+      "type": "url"
+     },
+     {
+      "description": "Number of times this product was bought in the past month (as displayed on the listing)",
+      "name": "bought_past_month",
+      "type": "number"
+     },
+     {
+      "description": "Search result page number on which this product appears",
+      "name": "page_number",
+      "type": "number"
+     },
+     {
+      "description": "Position/rank of the item within the search results page",
+      "name": "rank_on_page",
+      "type": "number"
+     },
+     {
+      "description": "Indicates whether the product is eligible for Amazon Prime shipping",
+      "name": "is_prime",
+      "type": "boolean"
+     },
+     {
+      "description": "Indicates whether the product is eligible for Subscribe & Save discount",
+      "name": "is_subscribe_and_save",
+      "type": "boolean"
+     },
+     {
+      "description": "Indicates whether the product has an available coupon discount",
+      "name": "is_coupon",
+      "type": "boolean"
+     },
+     {
+      "description": "URL of the sponsored video shown on the product listing",
+      "name": "sponsored_video",
+      "type": "url"
+     },
+     {
+      "description": "Indicates whether the product is featured in the banner at the top of the search results page",
+      "name": "is_banner_product",
+      "type": "boolean"
+     },
+     {
+      "description": "Indicates whether the product is sold via Amazon Fresh grocery service",
+      "name": "is_amazon_fresh",
+      "type": "boolean"
+     },
+     {
+      "description": "Approximate total number of products found for the search query (may display as \"over X results\")",
+      "name": "total_results",
+      "type": "number"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   }
+  },
+  "use_cases": [
+   {
+    "description": "The subset showcasing top-rated products is an invaluable resource for both consumers and e-commerce businesses. For consumers, this dataset serves as a reliable guide to finding high-quality products with strong customer satisfaction. It allows shoppers to make informed choices based on the experiences and feedback of other customers. E-commerce businesses can utilize this dataset to identify market trends and product categories that consistently receive high ratings. By featuring or promoting these top-rated products, businesses can enhance their reputation, increase sales, and build customer trust. This dataset supports data-driven decisions for consumers and strategic product selections for e-commerce enterprises.",
+    "name": "Top rating products",
+    "subsets_ids": [
+     "cs_1716969083141"
+    ]
+   },
+   {
+    "description": "The subset of products with over 2000 ratings is a valuable resource for both consumers and e-commerce businesses. For consumers, it serves as a trusted guide for finding popular and well-reviewed products, enabling informed purchasing decisions. E-commerce businesses can leverage this dataset to identify highly engaging and favored products, helping them to refine their offerings and marketing strategies. By promoting products with substantial positive feedback, businesses can enhance their reputation, boost sales, and build customer trust. This dataset supports data-driven decisions and strategic product selections for e-commerce enterprises.",
+    "name": "Products with Over 2000 Reviews",
+    "subsets_ids": [
+     "cs_1716983430526"
+    ]
+   }
+  ]
+ },
+ {
+  "category": "real_estate",
+  "description": "Context:\nwe need to take a complex field from zillow dataset and convert it into a dataset on its own\n",
+  "domain": "zillow.com",
+  "id": "gd_lxu1cz9r88uiqsosl",
+  "name": "Zillow price history",
+  "scraper_type": [
+   "collect_by_url"
+  ],
+  "scrapers": {
+   "collect_by_url": {
+    "input_schema": [
+     {
+      "name": "url",
+      "required": true,
+      "type": "url"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_lxu1cz9r88uiqsosl/pdp/configuration",
+    "output_fields": [
+     {
+      "description": "URL of the property",
+      "name": "url",
+      "type": "url"
+     },
+     {
+      "description": "A unique identifier for the property listing on Zillow",
+      "name": "zpid",
+      "type": "text"
+     },
+     {
+      "description": "The date of the history data point",
+      "name": "date",
+      "type": "date"
+     },
+     {
+      "description": "Event type of the price history (e.g., listed for sale, sold, price change, pending sale).",
+      "name": "event",
+      "type": "text"
+     },
+     {
+      "description": "Does the event related to rental",
+      "name": "posting_is_rental",
+      "type": "boolean"
+     },
+     {
+      "description": "The price of the history data point",
+      "name": "price",
+      "type": "number"
+     },
+     {
+      "description": "Change rate of price history in percentage",
+      "name": "price_change_rate",
+      "type": "number"
+     },
+     {
+      "description": "The price per square foot of the history data point",
+      "name": "price_per_squarefoot",
+      "type": "number"
+     },
+     {
+      "description": "The Source of the history data point",
+      "name": "source",
+      "type": "text"
+     },
+     {
+      "description": "The URL of the image",
+      "name": "source_image",
+      "type": "image"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   }
+  },
+  "use_cases": [
+   {
+    "description": "The Zillow – Property Dataset Filtered by Sold Listings subset includes only properties that have been marked as sold in the Zillow price history dataset. This filter is ideal for analyzing real estate market trends, historical sales performance, and property value appreciation. ",
+    "name": "Zillow – Property Dataset Filtered by Sold Listings",
+    "subsets_ids": [
+     "cs_1745310720738"
+    ]
+   },
+   {
+    "description": "The Zillow – Property Dataset Filtered by Rental Listings subset focuses exclusively on properties listed as rentals. This filter enables users to explore the rental segment of the real estate market, offering insights into rental pricing trends, availability, and market dynamics. ",
+    "name": "Zillow – Property Dataset Filtered by Rental Listings",
+    "subsets_ids": [
+     "cs_1745310521799"
+    ]
+   },
+   {
+    "description": "The Zillow – Property Dataset Filtered by Price Change Events subset captures all property listings that have experienced a price adjustment. This filter is essential for tracking market responsiveness, pricing strategies, and buyer/seller behavior. Each record includes the property ID (zpid), date of the price change, original and updated prices, and the percentage change. This dataset is particularly useful for real estate analysts, pricing strategists, and machine learning applications focused on price prediction or volatility analysis. ",
+    "name": "Zillow – Property Dataset Filtered by Price Change Events",
+    "subsets_ids": [
+     "cs_1745310551444"
+    ]
+   }
+  ]
+ },
+ {
+  "category": "ecomm",
+  "description": "Context:\nreviews of apps on the apple app store \nScope description:\nCreate only PDP",
+  "domain": "apps.apple.com",
+  "id": "gd_m734msue16e0adkbit",
+  "name": "Apple App Store reviews ",
+  "scraper_type": [
+   "collect_by_url"
+  ],
+  "scrapers": {
+   "collect_by_url": {
+    "input_schema": [
+     {
+      "name": "url",
+      "required": true,
+      "type": "url"
+     }
+    ],
+    "link": "https://brightdata.com/cp/scrapers/gd_m734msue16e0adkbit/pdp/configuration",
+    "output_fields": [
+     {
+      "description": "Web link to the app on the Apple App Store",
+      "name": "url",
+      "type": "url"
+     },
+     {
+      "description": "review_id",
+      "name": "review_id",
+      "type": "text"
+     },
+     {
+      "description": "Review title",
+      "name": "review_title",
+      "type": "text"
+     },
+     {
+      "description": "Review rating",
+      "name": "review_rating",
+      "type": "number"
+     },
+     {
+      "description": "Reviewer name",
+      "name": "reviewer_name",
+      "type": "text"
+     },
+     {
+      "description": "Review date",
+      "name": "review_date",
+      "type": "text"
+     },
+     {
+      "description": "Review content",
+      "name": "review",
+      "type": "text"
+     },
+     {
+      "description": "Developer response to the review",
+      "name": "developer_response",
+      "type": "text"
+     },
+     {
+      "description": "Web link to the app on the Apple App Store",
+      "name": "app_url",
+      "type": "url"
+     },
+     {
+      "description": "Latest version of the app",
+      "name": "app_latest_version",
+      "type": "text"
+     },
+     {
+      "description": "app_id",
+      "name": "app_id",
+      "type": "text"
+     }
+    ],
+    "sample_input": [],
+    "sample_output": {}
+   }
+  },
+  "use_cases": [
+   {
+    "description": "The Apple App Store Reviews Dataset Filtered by Review Rating Higher Than 3 subset includes only user reviews with a rating above 3 stars. This filter captures moderately to highly positive feedback, making it ideal for analyzing general user satisfaction, identifying areas of improvement, and tracking sentiment trends",
+    "name": "Apple App Store Reviews Dataset Filtered by Review Rating Higher Than 3",
+    "subsets_ids": [
+     "cs_1745313369583"
+    ]
+   }
+  ]
+ }
+]
