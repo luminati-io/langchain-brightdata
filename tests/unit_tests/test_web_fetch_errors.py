@@ -147,7 +147,8 @@ def test_a_page_with_none_of_the_formats_names_the_ones_missing(rsps, format, mi
     body = json.dumps([record])
     rsps.add(responses.POST, SCRAPE, body=body)
 
-    result = BrightDataWebFetch().invoke({"url": PAGE, "format": format})
+    # The format is set on the tool: a model cannot ask for "html".
+    result = BrightDataWebFetch(format=format).invoke({"url": PAGE})
 
     assert result == (
         f"Could not read {PAGE}: the reply holds no {missing} "
