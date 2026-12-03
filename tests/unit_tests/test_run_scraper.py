@@ -32,7 +32,8 @@ FIXTURES = Path(__file__).parents[1] / "fixtures"
 SAID = json.loads((FIXTURES / "run_scraper" / "replies.json").read_text("utf-8"))
 OLDER_JOBS = json.loads((FIXTURES / "fetch-snapshot.json").read_text("utf-8"))
 OLDER_ERRORS = json.loads((FIXTURES / "fetch-errors.json").read_text("utf-8"))
-CATALOGUE = Path(__file__).parents[2] / "evals" / "scraper_search" / "catalogue_snapshot.json"
+# Bright Data's public short list of scrapers (scrapers.json) of 2026-12-02, 1,304 scrapers.
+CATALOGUE = FIXTURES / "search_scrapers" / "catalogue_snapshot.json"
 # Entries of the full catalogue as Bright Data published it on 2026-12-02, by dataset id.
 CATALOGUE_ENTRY = {
     item["id"]: item
