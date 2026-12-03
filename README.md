@@ -129,7 +129,7 @@ The reply is compact JSON text that holds the results only, each with its `title
 - `omitted` names the parts of Bright Data's page that were left out, such as `popular_products`, `knowledge` or `ai_overview`.
 - `note` is there only when items were left out because they had no link and no title. It says how many.
 
-A page with no results in it gives an empty `organic` list. A JSON reply that is not a page of results, such as one with an `error` part, is an error that names the reply's top-level keys.
+A page with other parts but no results, such as a knowledge panel only, gives an empty `organic` list and names those parts in `omitted`. A page that holds only its frame (`general`, `input`, `navigation`, `pagination`) is an error that says the page has no results in it. A JSON reply that is not a page of results, such as one with an `error` part, is an error that names the reply's top-level keys.
 
 To get Bright Data's whole parsed page instead, unchanged, create the tool with `reply_format="full"`. That page holds embedded images and can be very large: a Google shopping search has come back as more than a million characters.
 
