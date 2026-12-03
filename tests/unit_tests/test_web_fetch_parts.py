@@ -21,9 +21,10 @@ from pydantic import ValidationError
 
 from langchain_brightdata import BrightDataWebFetch
 from langchain_brightdata import brightdata_web_fetch as web_fetch
+from tests.conftest import FAKE_API_KEY
 
 SCRAPE_URL = "https://api.brightdata.com/datasets/v3/scrape"
-KEY = "the-secret-key-1f2e3d"
+KEY = FAKE_API_KEY  # the fake key every test gets, from tests/conftest.py
 PAGES = json.loads(
     (Path(__file__).parent.parent / "fixtures" / "fetch-long-pages.json").read_text("utf-8")
 )["pages"]
