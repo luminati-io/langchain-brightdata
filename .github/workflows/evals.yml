@@ -6,6 +6,8 @@ name: Evals
 # publish.yml calls this workflow and uploads nothing unless it succeeds.
 # They do not run on pull requests: forks get no secrets, and a live API is too
 # slow and too noisy to block every push.
+# The run scraper live check (evals/run_scraper) is here too, in observe mode: weekly and
+# on demand only, never in a release run, and its result stops nothing.
 on:
   schedule:
     - cron: "0 5 * * 0" # Sundays, 05:00 UTC
@@ -168,3 +170,55 @@ jobs:
           path: search-eval-results/
           retention-days: 30
           if-no-files-found: warn
+
+  run-scraper:
+    name: run scraper live check (observe)
+    # Observe mode: it reports and stops nothing. It runs only weekly and on demand. In a
+    # called workflow github.event_name is the caller's event, so the two events it may run
+    # on are named here, and a release run (a tag push) is neither. continue-on-error keeps
+    # a failed check from failing the run. A run without the key says "not checked".
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    # 8 cases, about 17 billed records, about 5 minutes. The slow case alone may wait 6.
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.13"
+
+      - name: Install the package
+        run: python -m pip install -e .
+
+      # Exit code 0 is "pass", 1 is "a case failed", 2 is "nothing ran". The tool reads
+      # BRIGHT_DATA_API_KEY. No model judges anything: every check is a plain comparison.
+      - name: Run the live check
+        env:
+          BRIGHT_DATA_API_KEY: ${{ secrets.BRIGHTDATA_TEST_API_KEY }}
+        run: |
+          if [ -z "$BRIGHT_DATA_API_KEY" ]; then
+            echo "::warning title=Run scraper live check not checked::BRIGHTDATA_TEST_API_KEY is not available to this run."
+            exit 0
+          fi
+          set -o pipefail # without it tee would hide a failed check
+          python -u -m evals.run_scraper.live_check 2>&1 | tee run-scraper-live-check.txt
+
+      - name: Show the result
+        if: always()
+        run: |
+          {
+            echo "## BrightDataRunScraper live check (observe)"
+            if [ -s run-scraper-live-check.txt ]; then
+              echo '```'
+              cat run-scraper-live-check.txt
+              echo '```'
+            else
+              echo "Not checked: no key, or the run did not start."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

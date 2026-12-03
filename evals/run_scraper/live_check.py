@@ -9,7 +9,8 @@ not complete, or no case name that holds the --only text).
     python -m evals.run_scraper.live_check             runs them (paid)
     python -m evals.run_scraper.live_check --only dead runs the cases whose name holds "dead"
 
-No workflow and no test runs it. A maintainer runs it by hand.
+No test and no pull request runs it. evals.yml runs it weekly and on demand, in observe
+mode: its result stops nothing. A maintainer can also run it by hand.
 """
 
 import argparse

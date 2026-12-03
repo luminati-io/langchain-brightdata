@@ -2,7 +2,7 @@
 
 **Paid.** One full run is expected to be billed for 17 records (8 cases). That is not a cap Bright Data keeps to: a case fails when Bright Data serves it more records than its `bills_at_most`. `--dry-run` prints the current number and calls nothing.
 
-This check calls `BrightDataRunScraper` against the real Web Scraper API. No workflow and no test runs it: a maintainer runs it by hand, with their own key.
+This check calls `BrightDataRunScraper` against the real Web Scraper API. No test and no pull request runs it. The `run scraper live check (observe)` job of `.github/workflows/evals.yml` runs it once a week and on demand (Run workflow), with the repository's test key. It is in observe mode: its result stops no merge and no release, and a release run does not start it. A maintainer can also run it by hand, with their own key.
 
 ```sh
 python -m evals.run_scraper.live_check --dry-run

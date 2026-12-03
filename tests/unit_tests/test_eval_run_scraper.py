@@ -1,8 +1,9 @@
-"""The live check of BrightDataRunScraper (evals/run_scraper) is paid, so nothing runs it.
+"""The live check of BrightDataRunScraper (evals/run_scraper) is paid, so no test runs it.
 
 These tests run its checks offline, on the recorded replies, and prove that a wrong answer
-is caught. They also hold it to its promises: the dry run calls nothing, and no workflow
-and no integration test starts it.
+is caught. They also hold it to its promises: the dry run calls nothing, no integration
+test starts it, and the one workflow that does (evals.yml, weekly and on demand) is in
+observe mode and never runs on a pull request or in a release.
 """
 
 import json
@@ -258,12 +259,31 @@ def test_a_refusal_case_fails_when_the_tool_runs_the_scraper():
     ]
 
 
-def test_nothing_starts_the_paid_check():
+def test_only_the_evals_workflow_starts_the_paid_check():
     started_by = [
-        path.as_posix()
+        path.relative_to(ROOT).as_posix()
         for folder in (ROOT / ".github" / "workflows", ROOT / "tests" / "integration_tests")
         for path in folder.rglob("*")
         if path.is_file() and "run_scraper" in path.read_text("utf-8", errors="ignore")
     ]
 
-    assert started_by == []
+    assert started_by == [".github/workflows/evals.yml"]
+
+
+def test_the_paid_check_is_in_observe_mode_and_off_pull_requests_and_releases():
+    evals = (ROOT / ".github" / "workflows" / "evals.yml").read_text("utf-8")
+    job = evals.split("\n  run-scraper:\n", 1)[1]
+
+    # No pull request and no push starts the workflow, so a PR push never pays for a run.
+    assert "pull_request" not in evals and "\n  push:" not in evals
+    # Weekly and on demand only: a release run (a tag push that calls evals.yml) is neither.
+    assert (
+        "\n    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'\n"
+        in job
+    )
+    # A failed check does not fail the run.
+    assert "\n    continue-on-error: true\n" in job
+    assert "BRIGHT_DATA_API_KEY: ${{ secrets.BRIGHTDATA_TEST_API_KEY }}" in job
+    assert "python -u -m evals.run_scraper.live_check" in job
+    # It is the last job of the file, and the judge's key is not given to it.
+    assert "ANTHROPIC_API_KEY" not in job
