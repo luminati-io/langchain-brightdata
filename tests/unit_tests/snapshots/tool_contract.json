@@ -2,7 +2,7 @@
   "tools": {
     "BrightDataSERP": {
       "name": "brightdata_serp",
-      "description": "Perform search engine queries with geo-targeting and customization options. Useful for finding information on the web from specific countries or languages. Returns search engine results. On Google they can be limited to images, shopping, news or jobs. Input should be a search query along with optional parameters.",
+      "description": "Perform search engine queries with geo-targeting and customization options. Useful for finding information on the web from specific countries or languages. Returns search engine results. On Google they can be limited to images, shopping, news or jobs. The reply holds each result's title, link and description, and a next_start value: pass it as start to get the next page. Input should be a search query along with optional parameters.",
       "args": {
         "query": "Search query to perform with the SERP API",
         "search_engine": "Search engine to use for the query: \"google\" or \"bing\".\n\n        Default is \"google\", unless the tool was created with another.\n        ",
@@ -10,7 +10,7 @@
         "language": "Language code for the search results.\n        \n        Examples: \"en\", \"es\", \"fr\", \"de\", \"pt-BR\".\n        \n        Default is \"en\", unless the tool was created with another.\n        Google only in practice: Bing answers in the language of the country.\n        ",
         "search_type": "Type of search to perform. Google only: Bing has no search types.\n\n        Options include:\n        - None: Regular web search. This is the default, unless the tool was created with another.\n        - \"isch\": Images search\n        - \"shop\": Shopping search\n        - \"nws\": News search\n        - \"jobs\": Jobs search. Google sometimes returns no listings; the tool then says so.\n        ",
         "device_type": "Device type to simulate for the search.\n        \n        Options include:\n        - None: Desktop device. This is the default, unless the tool was created with another.\n        - \"mobile\": Generic mobile device\n        - \"ios\": iOS device (iPhone)\n        - \"android\": Android device\n        ",
-        "parse_results": "Whether to return parsed JSON results.\n        \n        True returns structured JSON. This is the default, unless the tool was created with another.\n        Set to False to get raw HTML response.\n        "
+        "start": "To get the next page of results, pass the next_start value of the previous reply."
       },
       "required": [
         "query"

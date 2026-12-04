@@ -24,6 +24,12 @@ from langchain_brightdata._utilities import BrightDataSERPAPIWrapper
 REQUEST_URL = "https://api.brightdata.com/request"
 ZONE_URL = "https://api.brightdata.com/zone"
 RESULTS = json.dumps({"organic": [{"link": "https://brightdata.com/", "title": "Bright Data"}]})
+# What the tool returns for that reply: the results, and the names of the parts left out,
+# as compact JSON.
+RETURNED = json.dumps(
+    {"organic": [{"link": "https://brightdata.com/", "title": "Bright Data"}], "omitted": []},
+    separators=(",", ":"),
+)
 
 
 @pytest.fixture
@@ -69,7 +75,7 @@ def test_existing_zone_makes_one_call(rsps):
 
     result = BrightDataSERP().invoke({"query": "bright data"})
 
-    assert result == RESULTS
+    assert result == RETURNED
     assert paths(rsps) == ["/request"]
 
 
@@ -80,7 +86,7 @@ def test_missing_zone_is_created_then_searched(rsps):
 
     result = BrightDataSERP().invoke({"query": "bright data"})
 
-    assert result == RESULTS
+    assert result == RETURNED
     assert paths(rsps) == ["/request", "/zone", "/request"]
     assert json.loads(rsps.calls[1].request.body) == {
         "zone": {"name": "serp", "type": "unblocker"},
@@ -96,7 +102,7 @@ def test_missing_zone_reported_in_headers_is_created(rsps):
 
     result = BrightDataSERP().invoke({"query": "bright data"})
 
-    assert result == RESULTS
+    assert result == RETURNED
     assert paths(rsps) == ["/request", "/zone", "/request"]
 
 
@@ -109,7 +115,7 @@ def test_new_zone_is_polled_until_it_answers(rsps):
 
     result = BrightDataSERP().invoke({"query": "bright data"})
 
-    assert result == RESULTS
+    assert result == RETURNED
     assert paths(rsps) == ["/request", "/zone", "/request", "/request", "/request"]
 
 
@@ -121,7 +127,7 @@ def test_slow_create_call_still_waits_for_the_zone(rsps):
 
     result = BrightDataSERP().invoke({"query": "bright data"})
 
-    assert result == RESULTS
+    assert result == RETURNED
 
 
 def test_refused_create_says_how_to_fix_it(rsps):
@@ -165,7 +171,7 @@ def test_empty_reply_from_a_new_zone_is_polled_too(rsps):
 
     result = BrightDataSERP().invoke({"query": "bright data"})
 
-    assert result == RESULTS
+    assert result == RETURNED
     assert paths(rsps) == ["/request", "/zone", "/request", "/request"]
 
 

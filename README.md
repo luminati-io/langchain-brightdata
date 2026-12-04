@@ -105,6 +105,36 @@ results = serp.invoke({
     "language": "de",
     "search_type": "nws"
 })
+
+# The next page: pass the next_start value of the reply
+page_2 = serp.invoke({"query": "latest AI research", "start": 10})
+```
+
+The reply is compact JSON text that holds the results only, each with its `title`, `link` and `description`. Spread out, it looks like this:
+
+```json
+{
+  "organic": [
+    {"link": "https://example.com/", "title": "Example", "description": "What the page says."}
+  ],
+  "next_start": 10,
+  "omitted": ["general", "input", "navigation", "pagination", "related"]
+}
+```
+
+- `organic` holds every result of the page that has a link or a title. A shopping, news or image search returns its results in the same list and the same shape. A product has no description of its own, so its description is its price and shop.
+- A jobs search returns Google's regular web results today. The page's box of jobs, when it has one, comes first in `organic`.
+- `next_start` is the search engine's own start of the next page. Pass it as `start` to get that page. It is left out when there is no next page.
+- On Google shopping and image searches, `next_start` is Google's start of page 2 (10), not a count of items: page 1 holds about 40 products, or 50 to 100 images. Checked live on 2026-12-03: page 2 repeated 3 of its 40 products and none of its 100 images, and named no next page, so its reply has no `next_start`.
+- `omitted` names the parts of Bright Data's page that were left out, such as `popular_products`, `knowledge` or `ai_overview`.
+- `note` is there only when items were left out because they had no link and no title. It says how many.
+
+A page with other parts but no results, such as a knowledge panel only, gives an empty `organic` list and names those parts in `omitted`. A page that holds only its frame (`general`, `input`, `navigation`, `pagination`) is an error that says the page has no results in it. A JSON reply that is not a page of results, such as one with an `error` part, is an error that names the reply's top-level keys.
+
+To get Bright Data's whole parsed page instead, unchanged, create the tool with `reply_format="full"`. That page holds embedded images and can be very large: a Google shopping search has come back as more than a million characters.
+
+```python
+serp = BrightDataSERP(reply_format="full")
 ```
 
 #### Parameters
@@ -117,7 +147,21 @@ results = serp.invoke({
 | `language` | str | `"en"` | Language code. Google only in practice: Bing answers in the language of the country |
 | `search_type` | str | `None` | Google only. `None` (web), `"isch"` (images), `"shop"`, `"nws"` (news), `"jobs"` |
 | `device_type` | str | `None` | `None` (desktop), `"mobile"`, `"ios"`, `"android"` |
-| `parse_results` | bool | `True` | Structured JSON. `False` returns the raw HTML page |
+| `start` | int | `None` | Where the page of results starts: the `next_start` value of the previous reply. A whole number from 0 to 1000 |
+
+Every parameter above except `query` and `start` can also be set when the tool is created, as the default for every search. The settings below are set when the tool is created only. A search call, and so the model, cannot change them:
+
+| Setting | Type | Default | Description |
+|---------|------|---------|-------------|
+| `reply_format` | str | `"concise"` | `"concise"`: the results only, as compact JSON. `"full"`: Bright Data's whole parsed page, unchanged |
+| `parse_results` | bool | `True` | Parsed results. `False` returns the raw HTML page |
+| `zone` | str | `"serp"` | The SERP API zone to search through |
+
+**Changed in the next release**
+
+- The default reply has changed. In 0.2.0, the tool's own `parse_results` default was False, while its input schema said True. So a search call that did not set `parse_results` got the raw HTML page on langchain-core older than 1.2.5. That includes every install on Python 3.9. On langchain-core 1.2.5 or newer, it got Bright Data's parsed page. A call with plain text, such as `invoke("pizza")`, got the raw HTML page on every version. Now the tool's `parse_results` default is True, and the default reply is concise: the results only, each with its title, link and description. To get Bright Data's parsed page, unchanged, create the tool with `reply_format="full"`. To get the raw HTML page, create it with `parse_results=False`.
+- `parse_results` is no longer an input of a search call, and the model is not offered it. Set it when the tool is created: `BrightDataSERP(parse_results=False)`. A call that still passes the value the tool follows anyway, such as `{"query": "...", "parse_results": True}` (the way to get JSON in 0.2.0), still works and gets a deprecation warning. A call that passes the other value is refused with a message that names the setting.
+- `start` is a new input. It pages through the results.
 
 Each search returns about 10 results. `results_count` no longer does anything, because Google and Bing stopped letting a request choose the number of results. It is still accepted so existing code keeps working, and will be removed in 0.4.0.
 
