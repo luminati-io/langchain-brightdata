@@ -326,10 +326,13 @@ class BrightDataSearchScrapers(BaseTool):
 
     name: str = "brightdata_search_scrapers"
     description: str = (
-        "Find Bright Data's ready-made scrapers for a website, with the inputs each one needs. "
-        "Use it before collecting structured data from a known site, to learn which scraper "
-        "fits and what to pass to it. It only finds scrapers; it does not run them: each "
-        'option gives the "scraper" and the "params" names to pass to brightdata_run_scraper. '
+        "Find a ready-made scraper for a website or app. A scraper returns the site's own "
+        "data as exact, current records with named fields. Use this first whenever the "
+        "question is about what is on a specific website or app, named or implied: one "
+        "detail of one item as much as a list of many. It only "
+        "finds scrapers and shows what each needs and returns; it collects nothing: pass "
+        "the chosen option to brightdata_run_scraper. If no scraper fits, use "
+        "brightdata_serp instead. "
         'A field named in "returns" can be missing or empty in a record. '
         "Query with 1 to 3 simple keywords: a site name and a data type, for example "
         '"amazon reviews" or "linkedin profiles". '

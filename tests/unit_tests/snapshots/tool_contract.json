@@ -2,7 +2,7 @@
   "tools": {
     "BrightDataSERP": {
       "name": "brightdata_serp",
-      "description": "Perform search engine queries with geo-targeting and customization options. Useful for finding information on the web from specific countries or languages. Returns search engine results. On Google they can be limited to images, shopping, news or jobs. The reply holds each result's title, link and description, and a next_start value: pass it as start to get the next page. Input should be a search query along with optional parameters.",
+      "description": "Search the web with Google or Bing and get the results page: titles, links and short snippets. Use it to find pages when the answer could be anywhere on the web. When the answer is data inside one specific website or app, named or implied, one item or many, do not start here: call brightdata_search_scrapers first and search only if no scraper fits. It returns pointers to pages, not what is inside them, and a snippet can lack the exact detail: to read a page, use brightdata_web_fetch. On Google, results can be limited to images, shopping, news or jobs, and a language can be set; Bing has neither. The reply holds each result's title, link and description, and a next_start value: pass it as start to get the next page.",
       "args": {
         "query": "Search query to perform with the SERP API",
         "search_engine": "Search engine to use for the query: \"google\" or \"bing\".\n\n        Default is \"google\", unless the tool was created with another.\n        ",
@@ -18,7 +18,7 @@
     },
     "BrightDataWebFetch": {
       "name": "brightdata_web_fetch",
-      "description": "Read one web page and return its content as markdown, including pages that block ordinary requests. Use it when you have a URL and need what the page says. Input is the page URL. A long page comes in parts: each part ends with a line that gives the start value to pass to read the next part.",
+      "description": "Read one web page and return its content as markdown, including pages that block ordinary requests. Use it when you have a URL and need what the page says. Input is the page URL. Use it when you already have the URL; it does not search. A long page comes in parts: each part ends with a line that gives the start value to pass to read the next part.",
       "args": {
         "url": "The full URL of the page to read, starting with https://",
         "format": "How to return the page: \"markdown\" (default, best for reading) or \"text\" (plain text).",
@@ -48,7 +48,7 @@
     },
     "BrightDataSearchScrapers": {
       "name": "brightdata_search_scrapers",
-      "description": "Find Bright Data's ready-made scrapers for a website, with the inputs each one needs. Use it before collecting structured data from a known site, to learn which scraper fits and what to pass to it. It only finds scrapers; it does not run them: each option gives the \"scraper\" and the \"params\" names to pass to brightdata_run_scraper. A field named in \"returns\" can be missing or empty in a record. Query with 1 to 3 simple keywords: a site name and a data type, for example \"amazon reviews\" or \"linkedin profiles\". Leave out words like \"best\", \"scraper\" and \"data\".",
+      "description": "Find a ready-made scraper for a website or app. A scraper returns the site's own data as exact, current records with named fields. Use this first whenever the question is about what is on a specific website or app, named or implied: one detail of one item as much as a list of many. It only finds scrapers and shows what each needs and returns; it collects nothing: pass the chosen option to brightdata_run_scraper. If no scraper fits, use brightdata_serp instead. A field named in \"returns\" can be missing or empty in a record. Query with 1 to 3 simple keywords: a site name and a data type, for example \"amazon reviews\" or \"linkedin profiles\". Leave out words like \"best\", \"scraper\" and \"data\".",
       "args": {
         "query": "1 to 3 simple keywords: a site name and a data type, for example \"amazon reviews\". A dataset id such as \"gd_l7q7dkf244hwjntr0\" also works.",
         "limit": "How many scrapers to return, 1 to 10."

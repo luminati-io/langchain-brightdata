@@ -222,7 +222,8 @@ class BrightDataWebFetch(BaseTool):
     description: str = (
         "Read one web page and return its content as markdown, including pages that block "
         "ordinary requests. Use it when you have a URL and need what the page says. "
-        "Input is the page URL. A long page comes in parts: each part ends with a line "
+        "Input is the page URL. Use it when you already have the URL; it does not search. "
+        "A long page comes in parts: each part ends with a line "
         "that gives the start value to pass to read the next part."
     )
 

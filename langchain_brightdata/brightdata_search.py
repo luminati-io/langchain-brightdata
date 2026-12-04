@@ -313,12 +313,16 @@ class BrightDataSERP(BaseTool):
 
     name: str = "brightdata_serp"
     description: str = (
-        "Perform search engine queries with geo-targeting and customization options. "
-        "Useful for finding information on the web from specific countries or languages. "
-        "Returns search engine results. On Google they can be limited to images, shopping, news or jobs. "
+        "Search the web with Google or Bing and get the results page: titles, links and "
+        "short snippets. Use it to find pages when the answer could be anywhere on the web. "
+        "When the answer is data inside one specific website or app, named or implied, "
+        "one item or many, do not start here: call brightdata_search_scrapers first and "
+        "search only if no scraper fits. It returns pointers to pages, not what is inside "
+        "them, and a snippet can lack the exact detail: to read a page, use "
+        "brightdata_web_fetch. On Google, results can be limited to images, "
+        "shopping, news or jobs, and a language can be set; Bing has neither. "
         "The reply holds each result's title, link and description, and a next_start value: "
-        "pass it as start to get the next page. "
-        "Input should be a search query along with optional parameters."
+        "pass it as start to get the next page."
     )
 
     args_schema: Type[BaseModel] = BrightDataSERPInput
