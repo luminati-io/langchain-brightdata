@@ -267,7 +267,7 @@ class BrightDataSERPInput(BaseModel):
         - "isch": Images search
         - "shop": Shopping search
         - "nws": News search
-        - "jobs": Jobs search. Google sometimes returns no listings; the tool then says so.
+        - "jobs": Returns the regular web results, with the box of jobs first when Google shows one.
         """
     )
     
@@ -320,7 +320,7 @@ class BrightDataSERP(BaseTool):
         "search only if no scraper fits. It returns pointers to pages, not what is inside "
         "them, and a snippet can lack the exact detail: to read a page, use "
         "brightdata_web_fetch. On Google, results can be limited to images, "
-        "shopping, news or jobs, and a language can be set; Bing has neither. "
+        "shopping or news; Bing has no search types. "
         "The reply holds each result's title, link and description, and a next_start value: "
         "pass it as start to get the next page."
     )

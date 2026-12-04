@@ -327,7 +327,7 @@ class BrightDataSearchScrapers(BaseTool):
     name: str = "brightdata_search_scrapers"
     description: str = (
         "Find a ready-made scraper for a website or app. A scraper returns the site's own "
-        "data as exact, current records with named fields. Use this first whenever the "
+        "data as current records with named fields. Use this first whenever the "
         "question is about what is on a specific website or app, named or implied: one "
         "detail of one item as much as a list of many. It only "
         "finds scrapers and shows what each needs and returns; it collects nothing: pass "
