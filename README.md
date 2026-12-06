@@ -41,7 +41,7 @@ Or pass it when creating a tool: `BrightDataSERP(bright_data_api_key="your-api-k
 Each tool is a LangChain `BaseTool`. The agent example also needs LangChain and a chat model. It runs on Python 3.10 or later:
 
 ```bash
-pip install -U "langchain[openai]"
+pip install -U langchain langchain-openai
 export OPENAI_API_KEY="your-openai-key"
 ```
 
@@ -78,7 +78,7 @@ results = serp.invoke({"query": "ADAC Elektroauto", "search_engine": "bing", "co
 | `device_type` | `None` (desktop) | `"mobile"`, `"ios"` or `"android"` |
 | `start` | none | The `next_start` of the previous reply, to get the next page |
 
-Developer settings, set when creating the tool: the defaults of the inputs above (except `query` and `start`), plus `reply_format` (`"concise"`, or `"full"` for Bright Data's whole parsed page), `parse_results` (`True`; `False` returns the raw HTML page) and `zone` (`"serp"`). A model cannot set these three: a call that sets `zone`, or a `parse_results` other than the tool's, is refused. Searches go through a SERP API zone. If your account has no zone with that name, the first search tries to create it, then waits for it to answer, which can take several minutes. Creating a zone needs an API key with the Admin or Ops role.
+Searches go through a SERP API zone named `serp` in your Bright Data account. If the account has no zone with that name, the first search tries to create it, which can take several minutes. To use another zone, or to get Bright Data's whole parsed page instead of the short reply, set it when creating the tool: `BrightDataSERP(zone="my_zone", reply_format="full")`.
 
 ## BrightDataWebFetch
 
