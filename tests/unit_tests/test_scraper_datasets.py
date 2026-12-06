@@ -2,13 +2,15 @@
 
 In 0.2.0 youtube_videos carried the dataset id of Booking Hotel Listings, so a YouTube URL
 went to the Booking scraper and the call never finished. reuter_news carried an id that is
-not in Bright Data's catalogue, which has no Reuters scraper.
+not in Bright Data's catalogue, which has no Reuters scraper. And the tool said "45+ websites"
+for a list of 23.
 
 The catalogue here is the recorded one, tests/fixtures/search_scrapers/catalogue_snapshot.json:
 Bright Data's public list of scrapers (scrapers.json) of 2026-12-02, 1,304 scrapers.
 """
 
 import json
+import re
 from pathlib import Path
 from typing import get_args
 
@@ -67,3 +69,12 @@ def test_a_removed_dataset_type_is_refused_before_any_request():
             )
 
         assert len(rsps.calls) == 0
+
+
+def test_the_tool_names_no_more_websites_than_the_list_has():
+    sites = {site(dataset) for dataset in DATASETS}
+
+    for text in (BrightDataWebScraperAPI().description, BrightDataWebScraperAPI.__doc__):
+        said = re.search(r"(\d+)\+ websites", text)
+        assert said is not None, f'no "<number>+ websites" in: {text}'
+        assert int(said.group(1)) <= len(sites), text

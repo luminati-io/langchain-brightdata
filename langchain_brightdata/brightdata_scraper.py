@@ -353,7 +353,7 @@ class BrightDataDatasetInput(BaseModel):
 
 
 class BrightDataWebScraperAPI(BaseTool):
-    """Tool to extract structured data from 45+ websites using Bright Data's Dataset API.
+    """Tool to extract structured data from 20+ websites using Bright Data's Dataset API.
 
     Supports:
     - E-commerce: Amazon, Walmart, eBay, Home Depot, Zara, Etsy, Best Buy
@@ -364,7 +364,7 @@ class BrightDataWebScraperAPI(BaseTool):
 
     name: str = "brightdata_web_scraper"
     description: str = (
-        "Extract structured data from 45+ websites. Use 'dataset_type' to specify the data source "
+        "Extract structured data from 20+ websites. Use 'dataset_type' to specify the data source "
         "(e.g., 'amazon_product' for Amazon products, 'linkedin_person_profile' for LinkedIn profiles). "
         "Most datasets only require 'url'. Special cases: amazon_product_search needs 'keyword', "
         "linkedin_people_search needs 'first_name' and 'last_name', facebook_company_reviews needs 'num_of_reviews'."
