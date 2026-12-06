@@ -55,11 +55,11 @@ result = agent.invoke({"messages": [{"role": "user", "content": "What is the lat
 print(result["messages"][-1].content)
 ```
 
-When a tool refuses a call or the request fails, it returns a plain sentence that says why, so check a reply before you parse it as JSON. An input that does not fit a tool's schema raises a validation error.
+When a tool refuses a call or the request fails, it returns a plain sentence that says why, so check a reply before you parse it as JSON. Called directly, a tool raises a validation error for an input that does not fit its schema. Inside an agent made with `create_agent`, the model is told about it instead.
 
 ## BrightDataSERP
 
-Search Google or Bing. The reply is JSON text: `{"organic": [{"link", "title", "description"}, ...], "next_start": 10, "omitted": [...]}`. `next_start` is there when the engine reports a next page, and `omitted` names the parts of the page that were left out. A Bing result can come without `description`. Shopping, news and image results come in `organic` in the same shape. A search that finds nothing returns a plain sentence.
+Search Google or Bing. The reply is JSON text: `{"organic": [{"link", "title", "description"}, ...], "next_start": 10, "omitted": [...]}`. `next_start` is there when the engine reports a next page, and `omitted` names the parts of the page that were left out. A Bing result can come without `description`. Shopping, news and image results come in `organic` in the same shape. A search that finds nothing returns a plain sentence, or JSON with an empty `organic` list.
 
 ```python
 from langchain_brightdata import BrightDataSERP
@@ -91,7 +91,7 @@ fetch = BrightDataWebFetch()
 page = fetch.invoke({"url": "https://example.com"})
 ```
 
-Inputs: `url` (required), `format` (`"markdown"`, the default, or `"text"`) and `start` (`0`). A page longer than `max_chars` comes in parts. Each part ends with one line that gives the `start` value for the next part, or says that the page is complete. Developer settings: `format` (`"html"`, the page source, can only be set here; a tool created with `format` offers the model no choice), `max_chars` (`40000`; `None` returns every page whole) and `timeout` (`120` seconds to wait for one page; raise it if slow pages time out). If the reply has no content in the format asked for, the tool returns the markdown or the plain text instead.
+Inputs: `url` (required), `format` (`"markdown"`, the default, or `"text"`) and `start` (`0`). A page longer than `max_chars` comes in parts. Each part ends with one line that gives the `start` value for the next part, or says that the page is complete. Developer settings: `format` (`"html"`, the page source, can only be set here; a tool created with `format` offers the model no choice), `max_chars` (`40000`; `None` returns every page whole) and `timeout` (`120` seconds to wait for one page; raise it if replies say "Could not read ... within 120 seconds"). If the reply has no content in the format asked for, the tool returns the markdown or the plain text instead.
 
 ## BrightDataSearchScrapers
 
@@ -135,7 +135,7 @@ Do not bind this tool with `strict=True`: `params` is a free-form object, and a 
 
 ## Upgrading from 0.2.0
 
-- `BrightDataUnlocker` and `BrightDataUnlockerAPIWrapper` are removed. Importing them raises an `ImportError`. Use `BrightDataWebFetch`: its inputs are `url`, `format` and `start`, and it takes no `zone`, `country` or `data_format`.
+- `BrightDataUnlocker` and `BrightDataUnlockerAPIWrapper` are removed. Importing them raises an `ImportError`. Use `BrightDataWebFetch`: its inputs are `url`, `format` and `start`, and it ignores `zone`, `country` and `data_format`.
 - `BrightDataWebScraperAPI` and `BrightDataWebScraperAPIWrapper` are removed. Importing them raises an `ImportError`. Use `BrightDataSearchScrapers` to find a scraper and `BrightDataRunScraper` to run it.
 - The default `brightdata_serp` reply is now each result's link, title and description. Set `reply_format="full"` for Bright Data's whole parsed page, or `parse_results=False` for the HTML page.
 - `zone` and `parse_results` are no longer inputs of a search call. Set them when creating the tool. A call that still passes the tool's own `parse_results` value works and gives a deprecation warning.
