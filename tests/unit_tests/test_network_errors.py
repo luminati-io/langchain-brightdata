@@ -10,18 +10,31 @@ the tool's reply:
 Bright Data's job list showed that read ended "ready" with 1 record: the page was read
 and billed, and the answer was lost on the way back.
 
-Each error below is built the way requests and urllib3 raise it, and its own text holds
-what must never reach the agent: Python's words, the error code, a key or a customer id.
-No request leaves this machine.
+A connection that was never made is told apart: nothing was sent, so nothing was billed.
+requests and urllib3 make those errors themselves below, with only the call that opens a
+connection replaced by one that fails. The other errors are built the way requests and
+urllib3 raise them. The text of each holds what must never reach the agent: Python's
+words, the error code, a key or a customer id. No request leaves this machine.
 """
 
+import functools
+import socket
 import ssl
+from unittest import mock
 
 import pytest
 import requests
 import responses
 from langchain_core.tools import ToolException
-from urllib3.exceptions import MaxRetryError, NewConnectionError, ProtocolError, ReadTimeoutError
+from urllib3.exceptions import (
+    ConnectTimeoutError,
+    MaxRetryError,
+    NameResolutionError,
+    NewConnectionError,
+    ProtocolError,
+    ReadTimeoutError,
+)
+from urllib3.exceptions import ProxyError as UrllibProxyError
 from urllib3.exceptions import SSLError as TLSError
 
 from langchain_brightdata import (
@@ -84,6 +97,24 @@ def tls_failed():
     )
 
 
+def handshake_failed():
+    """The TLS handshake failed on the certificate. urllib3 raises the same SSLError for a
+    TLS error after the request was sent, so this one cannot be told apart from those."""
+    return requests.exceptions.SSLError(
+        MaxRetryError(
+            POOL,
+            "/request",
+            TLSError(
+                ssl.SSLCertVerificationError(
+                    1,
+                    "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to "
+                    "get local issuer certificate (_ssl.c:1006)",
+                )
+            ),
+        )
+    )
+
+
 def proxy_failed():
     """A proxy on the way failed. Its text holds a customer id and a key."""
     return requests.exceptions.ProxyError(
@@ -102,17 +133,6 @@ def stalled():
     )
 
 
-def never_connected():
-    """No connection was made: the address of Bright Data could not be looked up."""
-    return requests.exceptions.ConnectionError(
-        MaxRetryError(
-            POOL,
-            "/request",
-            NewConnectionError(None, "Failed to establish a new connection: getaddrinfo failed"),
-        )
-    )
-
-
 def undecodable():
     """The reply arrived, but its gzip could not be unpacked."""
     return requests.exceptions.ContentDecodingError(
@@ -123,7 +143,15 @@ def undecodable():
     )
 
 
-# The three failures every changed path is pinned with, and what the reply calls each.
+def timed_out():
+    """No reply came in time, after the request was sent."""
+    return requests.exceptions.ReadTimeout(
+        ReadTimeoutError(POOL, "/request", "Read timed out. (read timeout=120)")
+    )
+
+
+# The failures every changed path is pinned with, and what the reply calls each. Each can
+# come after the request was sent.
 BROKE = {
     "reset": (reset, "the connection to Bright Data was closed before the reply arrived"),
     "cut off": (
@@ -131,22 +159,94 @@ BROKE = {
         "the connection to Bright Data was closed while the reply was arriving",
     ),
     "TLS failed": (tls_failed, "the secure connection to Bright Data failed"),
+    "handshake failed": (handshake_failed, "the secure connection to Bright Data failed"),
 }
-NAME = {"reset": "ConnectionError", "cut off": "ChunkedEncodingError", "TLS failed": "SSLError"}
-# Every failure, for the test that no reply holds Python's text.
-EVERY = {
+NAME = {
+    "reset": "ConnectionError",
+    "cut off": "ChunkedEncodingError",
+    "TLS failed": "SSLError",
+    "handshake failed": "SSLError",
+}
+
+PROXY = "http://proxy.example:3128"
+REFUSED = "No connection could be made because the target machine actively refused it"
+# Each way no connection is made: what the call that opens a connection raised, and the
+# proxy the request went through, if any.
+NO_CONNECTION = {
+    "unresolved": (lambda: socket.gaierror(11001, "getaddrinfo failed"), None),
+    "refused": (lambda: ConnectionRefusedError(10061, REFUSED), None),
+    "timed out": (lambda: socket.timeout("timed out"), None),
+    "proxy unreachable": (lambda: ConnectionRefusedError(10061, REFUSED), PROXY),
+}
+# What a reply calls each connection that was not made, with where the request went and
+# without it, and the class name of the error.
+NOT_MADE = {
+    "unresolved": (
+        "no connection to Bright Data could be made",
+        "no connection could be made",
+        "ConnectionError",
+    ),
+    "refused": (
+        "no connection to Bright Data could be made",
+        "no connection could be made",
+        "ConnectionError",
+    ),
+    "timed out": (
+        "no connection to Bright Data could be made in {seconds} seconds",
+        "no connection could be made in {seconds} seconds",
+        "ConnectTimeout",
+    ),
+    "proxy unreachable": (
+        "no connection to the proxy between this machine and Bright Data could be made",
+        "no connection to the proxy could be made",
+        "ProxyError",
+    ),
+}
+
+
+def made_by_requests(kind):
+    """The error requests raises when no connection can be made, made by requests and
+    urllib3 themselves. Only the call that opens a connection is replaced, by one that
+    fails, so no socket is opened. Called before a RequestsMock starts: it would take the
+    request instead."""
+    failure, proxy = NO_CONNECTION[kind]
+    session = requests.Session()
+    # A proxy set for this machine would turn each of these into a ProxyError.
+    session.trust_env = False
+    proxies = {"https": proxy} if proxy else None
+    with mock.patch("urllib3.util.connection.create_connection", side_effect=failure()):
+        try:
+            session.post(REQUEST, timeout=120, proxies=proxies)
+        except requests.exceptions.RequestException as error:
+            return error
+    raise AssertionError("requests raised no error")
+
+
+def not_made(kind, seconds):
+    """What a reply calls the connection that was not made, and the class of the error."""
+    words, _, name = NOT_MADE[kind]
+    return words.format(seconds=seconds), name
+
+
+# Every failure that can come after the request was sent, but no timeout: a zone whose
+# creation timed out is waited for, as Bright Data goes on making it.
+AFTER_SENDING = {
     **{name: make for name, (make, _) in BROKE.items()},
     "proxy failed": proxy_failed,
     "stalled": stalled,
-    "never connected": never_connected,
     "undecodable": undecodable,
+}
+# Every failure, for the test that no reply holds Python's text.
+EVERY = {
+    **AFTER_SENDING,
+    **{kind: functools.partial(made_by_requests, kind) for kind in NO_CONNECTION},
 }
 
 
 @pytest.fixture
 def rsps():
-    with responses.RequestsMock(assert_all_requests_are_fired=True) as mock:
-        yield mock
+    with responses.RequestsMock(assert_all_requests_are_fired=True) as mock_requests:
+        yield mock_requests
 
 
 @pytest.fixture
@@ -167,6 +267,31 @@ def test_the_errors_here_hold_what_must_not_reach_the_agent(failure):
 
 def test_the_live_error_is_built_as_requests_raised_it():
     assert str(reset()).startswith("('Connection aborted.', ConnectionResetError(10054, ")
+
+
+@pytest.mark.parametrize(
+    "kind, raised, reason",
+    [
+        ("unresolved", requests.exceptions.ConnectionError, NameResolutionError),
+        ("refused", requests.exceptions.ConnectionError, NewConnectionError),
+        ("timed out", requests.exceptions.ConnectTimeout, ConnectTimeoutError),
+        ("proxy unreachable", requests.exceptions.ProxyError, NewConnectionError),
+    ],
+)
+def test_requests_raises_these_when_no_connection_is_made(kind, raised, reason):
+    error = made_by_requests(kind)
+
+    inside = error.args[0].reason
+    if kind == "proxy unreachable":
+        assert type(inside) is UrllibProxyError
+        inside = inside.original_error
+    assert type(error) is raised and type(inside) is reason
+    assert _utilities._no_connection(error)
+
+
+@pytest.mark.parametrize("failure", [*AFTER_SENDING.values(), timed_out])
+def test_an_error_that_can_come_after_the_request_was_sent_is_not_called_unsent(failure):
+    assert not _utilities._no_connection(failure())
 
 
 def chain(error):
@@ -215,6 +340,22 @@ def test_web_fetch_says_what_broke_and_that_the_read_may_be_billed(rsps, broke):
     assert len(rsps.calls) == 1
 
 
+@pytest.mark.parametrize("kind", NO_CONNECTION)
+def test_web_fetch_that_could_not_connect_says_nothing_was_billed(kind):
+    error = made_by_requests(kind)
+    what, name = not_made(kind, 70)
+
+    with responses.RequestsMock() as mocked:
+        mocked.add(responses.POST, SCRAPE, body=error)
+        result = BrightDataWebFetch().invoke({"url": PAGE})
+        assert len(mocked.calls) == 1
+
+    assert result == (
+        f"Could not read https://example.com: {what}. Nothing was sent, so nothing was "
+        f"billed: check the network connection, then read the page again. [{name}]"
+    )
+
+
 def test_a_developer_gets_the_same_sentence_and_no_requests_error_behind_it(rsps):
     # The requests error carries the request, and so the key in its headers.
     rsps.add(responses.POST, SCRAPE, body=reset())
@@ -232,6 +373,12 @@ SEARCH_LOST = (
     'Google search for "pizza" failed {tries}: {what}. Bright Data may already have run the '
     "search and billed for it: searching again can bill a second time. [{name}]"
 )
+SEARCH_NOT_SENT = (
+    'Google search for "pizza" failed {tries}: {what}. {sent}: check the network connection, '
+    "then search again. [{name}]"
+)
+NOTHING_SENT = "Nothing was sent, so nothing was billed"
+LAST_NOT_SENT = "The last try was not sent, so it was not billed"
 
 
 @pytest.mark.parametrize("broke", BROKE)
@@ -243,6 +390,22 @@ def test_a_search_that_breaks_is_not_retried_and_may_be_billed(rsps, waits, brok
 
     assert result == SEARCH_LOST.format(tries="and was not retried", what=what, name=NAME[broke])
     assert len(rsps.calls) == 1
+    assert waits == []
+
+
+@pytest.mark.parametrize("kind", NO_CONNECTION)
+def test_a_search_that_could_not_connect_says_nothing_was_billed(waits, kind):
+    error = made_by_requests(kind)
+    what, name = not_made(kind, 120)
+
+    with responses.RequestsMock() as mocked:
+        mocked.add(responses.POST, REQUEST, body=error)
+        result = BrightDataSERP().invoke({"query": "pizza"})
+        assert len(mocked.calls) == 1
+
+    assert result == SEARCH_NOT_SENT.format(
+        tries="and was not retried", what=what, sent=NOTHING_SENT, name=name
+    )
     assert waits == []
 
 
@@ -260,25 +423,104 @@ def test_a_search_that_breaks_while_a_new_zone_starts_counts_every_try(rsps, wai
     assert len(rsps.calls) == 3
 
 
-@pytest.mark.parametrize("broke", BROKE)
-def test_a_second_try_that_breaks_keeps_the_reason_of_the_first(rsps, waits, broke):
-    make, _ = BROKE[broke]
-    rsps.add(
-        responses.POST,
-        REQUEST,
-        body="",
-        status=200,
-        headers={"x-brd-error": "google_captcha detected"},
+@pytest.mark.parametrize("kind", NO_CONNECTION)
+def test_a_search_that_could_not_connect_while_a_new_zone_starts_says_the_last_was_unsent(
+    waits, kind
+):
+    error = made_by_requests(kind)
+    what, name = not_made(kind, 120)
+
+    with responses.RequestsMock() as mocked:
+        mocked.add(responses.POST, REQUEST, body='zone "serp" not found', status=400)
+        mocked.add(responses.POST, ZONE, json={"zone": {"created": "2026-11-26"}}, status=200)
+        mocked.add(responses.POST, REQUEST, body=error)
+        result = BrightDataSERP().invoke({"query": "pizza"})
+        assert len(mocked.calls) == 3
+
+    assert result == SEARCH_NOT_SENT.format(
+        tries="after 2 tries", what=what, sent=LAST_NOT_SENT, name=name
     )
+
+
+# The second try of a search whose first reply waiting can fix. Its message names that
+# reply, then says what happened to the second try and what it costs.
+
+CAPTCHA = {"status": 200, "body": "", "headers": {"x-brd-error": "google_captcha detected"}}
+SECOND_TRY = (
+    'Google search for "pizza" failed after 2 tries (Bright Data replied to the first: '
+    "HTTP 200: google_captcha detected): on the second, {what}. {cost} [{name}]"
+)
+MAY_BILL = (
+    "Bright Data may already have run the search and billed for it: searching again can "
+    "bill a second time."
+)
+
+
+@pytest.mark.parametrize("broke", BROKE)
+def test_a_second_try_that_breaks_names_the_first_reply_and_may_be_billed(rsps, waits, broke):
+    make, what = BROKE[broke]
+    rsps.add(responses.POST, REQUEST, **CAPTCHA)
     rsps.add(responses.POST, REQUEST, body=make())
 
     result = BrightDataSERP().invoke({"query": "pizza"})
 
+    assert result == SECOND_TRY.format(what=what, cost=MAY_BILL, name=NAME[broke])
+    assert len(rsps.calls) == 2
+    assert waits == [15]
+
+
+def test_a_second_try_with_no_reply_in_time_may_be_billed_too(rsps, waits):
+    rsps.add(responses.POST, REQUEST, **CAPTCHA)
+    rsps.add(responses.POST, REQUEST, body=timed_out())
+
+    result = BrightDataSERP().invoke({"query": "pizza"})
+
+    assert result == SECOND_TRY.format(
+        what="Bright Data sent no reply in 120 seconds", cost=MAY_BILL, name="ReadTimeout"
+    )
+
+
+def test_a_second_try_with_no_reply_is_not_said_to_have_got_the_first_reply(rsps, waits):
+    # Before, the first reply was shown twice, the second time as the second try's reply.
+    blocked = (
+        "This query recently failed and cannot be attempted at this time. Please try again "
+        "later, after a minimum of 15 seconds."
+    )
+    headers = {"x-brd-error": blocked, "x-brd-error-code": "failed_query_rejected"}
+    rsps.add(responses.POST, REQUEST, body=blocked, status=200, headers=headers)
+    rsps.add(responses.POST, REQUEST, body=timed_out())
+
+    result = BrightDataSERP().invoke({"query": "pizza"})
+
     assert result == (
-        'Google search for "pizza" failed after 2 tries (Bright Data replied: HTTP 200: '
-        "google_captcha detected). You can search again after 15 seconds, or reword the query."
+        'Google search for "pizza" failed after 2 tries (Bright Data replied to the first: '
+        f"HTTP 200: {blocked} [failed_query_rejected]): on the second, Bright Data sent no "
+        f"reply in 120 seconds. {MAY_BILL} [ReadTimeout]"
     )
     assert waits == [15]
+
+
+@pytest.mark.parametrize("kind", NO_CONNECTION)
+def test_a_second_try_that_could_not_connect_was_not_billed(waits, kind):
+    error = made_by_requests(kind)
+    what, name = not_made(kind, 120)
+
+    with responses.RequestsMock() as mocked:
+        mocked.add(responses.POST, REQUEST, **CAPTCHA)
+        mocked.add(responses.POST, REQUEST, body=error)
+        result = BrightDataSERP().invoke({"query": "pizza"})
+        assert len(mocked.calls) == 2
+
+    assert result == SECOND_TRY.format(
+        what=what,
+        cost=f"{LAST_NOT_SENT}: check the network connection, then search again.",
+        name=name,
+    )
+    assert waits == [15]
+
+
+# The request that creates a missing search zone. No search is sent after it while it is
+# not known whether the zone exists.
 
 
 @pytest.mark.parametrize("broke", BROKE)
@@ -299,6 +541,26 @@ def test_a_zone_creation_that_breaks_says_the_search_did_not_run(rsps, waits, br
     assert waits == []
 
 
+@pytest.mark.parametrize("kind", NO_CONNECTION)
+def test_a_zone_creation_that_could_not_connect_says_no_zone_was_made(waits, kind):
+    # A connect timeout too: before, it was taken as a zone that Bright Data goes on making.
+    error = made_by_requests(kind)
+    what, name = not_made(kind, 120)
+
+    with responses.RequestsMock() as mocked:
+        mocked.add(responses.POST, REQUEST, body='zone "serp" not found', status=400)
+        mocked.add(responses.POST, ZONE, body=error)
+        result = BrightDataSERP().invoke({"query": "pizza"})
+        assert len(mocked.calls) == 2
+
+    assert result == (
+        'Bright Data did not find the search zone "serp", and the request to create it '
+        f"failed: {what}, so the zone was not created. The search was sent once and Bright "
+        f"Data did not run it: check the network connection, then try it again. [{name}]"
+    )
+    assert waits == []
+
+
 # BrightDataSearchScrapers reads public files on docs.brightdata.com, which are free.
 
 
@@ -311,6 +573,23 @@ def test_the_scraper_catalogue_says_what_broke(rsps, broke):
     result = BrightDataSearchScrapers().invoke({"query": "amazon"})
 
     said = f"{what.replace(' to Bright Data', '')} [{NAME[broke]}]"
+    assert result == (
+        f"Could not load the Bright Data scraper catalogue from {FULL_CATALOGUE} ({said}) or "
+        f"from {SHORT_LIST} ({said}). Try again in a moment."
+    )
+
+
+@pytest.mark.parametrize("kind", NO_CONNECTION)
+def test_the_scraper_catalogue_says_no_connection_was_made(kind):
+    errors = [made_by_requests(kind), made_by_requests(kind)]
+    _, words, name = NOT_MADE[kind]
+    said = f"{words.format(seconds=30)} [{name}]"
+
+    with responses.RequestsMock() as mocked:
+        mocked.add(responses.GET, FULL_CATALOGUE, body=errors[0])
+        mocked.add(responses.GET, SHORT_LIST, body=errors[1])
+        result = BrightDataSearchScrapers().invoke({"query": "amazon"})
+
     assert result == (
         f"Could not load the Bright Data scraper catalogue from {FULL_CATALOGUE} ({said}) or "
         f"from {SHORT_LIST} ({said}). Try again in a moment."
@@ -333,6 +612,23 @@ def test_a_run_that_breaks_may_be_billed_and_is_not_sent_again(rsps, broke):
         f"run. [{NAME[broke]}]"
     )
     assert len(rsps.calls) == 1
+
+
+@pytest.mark.parametrize("kind", NO_CONNECTION)
+def test_a_run_that_could_not_connect_ran_nothing(kind):
+    # Worded as the ConnectTimeout always was: one sentence for every connection not made.
+    error = made_by_requests(kind)
+    name = NOT_MADE[kind][2]
+
+    with responses.RequestsMock() as mocked:
+        mocked.add(responses.POST, SCRAPE, body=error)
+        result = BrightDataRunScraper().invoke({"scraper": KEYWORD, "params": CABLE})
+        assert len(mocked.calls) == 1
+
+    assert result == (
+        f"Could not connect to Bright Data to run {KEYWORD} ({name}). Nothing was sent, so "
+        "nothing was run."
+    )
 
 
 # A header that cannot be sent is refused while the request is built: nothing left, so
@@ -369,36 +665,43 @@ def test_a_header_that_cannot_be_sent_is_not_called_a_broken_connection(
 # Every path, with every kind of failure.
 
 
-def fetch(rsps, error):
-    rsps.add(responses.POST, SCRAPE, body=error)
+def fetch(mocked, errors):
+    mocked.add(responses.POST, SCRAPE, body=errors[0])
     return BrightDataWebFetch().invoke({"url": PAGE})
 
 
-def search(rsps, error):
-    rsps.add(responses.POST, REQUEST, body=error)
+def search(mocked, errors):
+    mocked.add(responses.POST, REQUEST, body=errors[0])
     return BrightDataSERP().invoke({"query": "pizza"})
 
 
-def create_zone(rsps, error):
-    rsps.add(responses.POST, REQUEST, body='zone "serp" not found', status=400)
-    rsps.add(responses.POST, ZONE, body=error)
+def search_again(mocked, errors):
+    mocked.add(responses.POST, REQUEST, **CAPTCHA)
+    mocked.add(responses.POST, REQUEST, body=errors[0])
     return BrightDataSERP().invoke({"query": "pizza"})
 
 
-def find_scrapers(rsps, error):
-    rsps.add(responses.GET, FULL_CATALOGUE, body=error)
-    rsps.add(responses.GET, SHORT_LIST, body=error)
+def create_zone(mocked, errors):
+    mocked.add(responses.POST, REQUEST, body='zone "serp" not found', status=400)
+    mocked.add(responses.POST, ZONE, body=errors[0])
+    return BrightDataSERP().invoke({"query": "pizza"})
+
+
+def find_scrapers(mocked, errors):
+    mocked.add(responses.GET, FULL_CATALOGUE, body=errors[0])
+    mocked.add(responses.GET, SHORT_LIST, body=errors[1])
     return BrightDataSearchScrapers().invoke({"query": "amazon"})
 
 
-def run_scraper(rsps, error):
-    rsps.add(responses.POST, SCRAPE, body=error)
+def run_scraper(mocked, errors):
+    mocked.add(responses.POST, SCRAPE, body=errors[0])
     return BrightDataRunScraper().invoke({"scraper": KEYWORD, "params": CABLE})
 
 
 PATHS = {
     "web fetch": fetch,
     "search": search,
+    "search, second try": search_again,
     "search, zone creation": create_zone,
     "search scrapers": find_scrapers,
     "run scraper": run_scraper,
@@ -407,8 +710,12 @@ PATHS = {
 
 @pytest.mark.parametrize("failure", EVERY)
 @pytest.mark.parametrize("path", PATHS)
-def test_no_reply_holds_pythons_text_or_a_secret(rsps, waits, path, failure):
-    result = PATHS[path](rsps, EVERY[failure]())
+def test_no_reply_holds_pythons_text_or_a_secret(waits, path, failure):
+    # Made before the mock starts: requests itself makes some of them.
+    errors = [EVERY[failure](), EVERY[failure]()]
+
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as mocked:
+        result = PATHS[path](mocked, errors)
 
     assert isinstance(result, str) and result.strip()
     assert not [words for words in PYTHON_TEXT + SECRETS if words in result], result
@@ -420,9 +727,9 @@ def test_no_reply_holds_pythons_text_or_a_secret(rsps, waits, path, failure):
         (reset, "the connection to Bright Data was closed before the reply arrived"),
         (cut_off, "the connection to Bright Data was closed while the reply was arriving"),
         (tls_failed, "the secure connection to Bright Data failed"),
+        (handshake_failed, "the secure connection to Bright Data failed"),
         (proxy_failed, "the proxy between this machine and Bright Data failed"),
         (stalled, "the connection to Bright Data failed"),
-        (never_connected, "the connection to Bright Data failed"),
         (undecodable, "the reply from Bright Data arrived but could not be decoded"),
         (
             lambda: requests.exceptions.ConnectTimeout("x"),
@@ -434,6 +741,15 @@ def test_no_reply_holds_pythons_text_or_a_secret(rsps, waits, path, failure):
 )
 def test_each_kind_of_failure_gets_words_that_hold_for_it(failure, words):
     assert _utilities._network_failure(failure()) == words
+
+
+@pytest.mark.parametrize("kind", NO_CONNECTION)
+def test_a_connection_not_made_is_never_called_broken(kind):
+    words, without, _ = NOT_MADE[kind]
+    error = made_by_requests(kind)
+
+    assert _utilities._network_failure(error, seconds=120) == words.format(seconds=120)
+    assert _utilities._network_failure(error, to=None, seconds=9) == without.format(seconds=9)
 
 
 @pytest.mark.parametrize(
