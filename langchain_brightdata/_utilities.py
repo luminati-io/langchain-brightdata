@@ -840,7 +840,7 @@ class BrightDataWebScraperAPIWrapper(BrightDataAPIWrapper):
             zipcode: Optional zipcode for location-specific data
             additional_params: Any additional parameters to include in the request
             max_poll_attempts: Maximum number of polling attempts (default: 60)
-            poll_interval: Seconds to wait between polls (default: 10)
+            poll_interval: Seconds to wait between polls (default: 1)
 
         Returns:
             Dictionary containing the extracted structured data
