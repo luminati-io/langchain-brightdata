@@ -78,8 +78,6 @@ results = serp.invoke({"query": "ADAC Elektroauto", "search_engine": "bing", "co
 | `device_type` | `None` (desktop) | `"mobile"`, `"ios"` or `"android"` |
 | `start` | none | The `next_start` of the previous reply, to get the next page |
 
-Searches go through a SERP API zone named `serp` in your Bright Data account. If the account has no zone with that name, the first search tries to create it, which can take several minutes. If your API key may not create zones, the search returns an error instead: create a SERP API zone named `serp` at https://brightdata.com/cp/zones, then search again. To use another zone, or to get Bright Data's whole parsed page instead of the short reply, set it when creating the tool: `BrightDataSERP(zone="my_zone", reply_format="full")`.
-
 ## BrightDataWebFetch
 
 Read one web page. The reply is the page as text: markdown by default, or plain text. It needs only the API key, and uses no zone.
