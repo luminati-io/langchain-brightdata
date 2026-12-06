@@ -4,13 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "langchain-brightdata"
-version = "0.2.0"
+version = "0.3.0rc1"
 description = "LangChain integration for Bright Data web scraping and SERP APIs"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"
 authors = [
-    { name = "Meir Kadosh" }
+    { name = "Nir Sharon" }
 ]
 keywords = [
     "langchain",
@@ -31,6 +31,7 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Internet :: WWW/HTTP :: Indexing/Search",
 ]
@@ -45,7 +46,6 @@ dev = [
     "pytest>=7.0.0",
     "pytest-asyncio>=0.21.0",
     "responses>=0.23.0",
-    "black>=23.0.0",
     "ruff==0.16.10",
     # Python 3.9 needs the older lines: pytest-socket 0.8 and langchain-tests 1.x require 3.10+.
     "pytest-socket==0.8.1; python_version >= '3.10'",
@@ -83,10 +83,6 @@ select = ["E", "F", "W", "I"]
 # Long lines and whitespace-only blank lines in package code, many inside the LLM-facing
 # description strings; rewrapping those is not a lint job. tests/ and scripts/ get every rule.
 "langchain_brightdata/*.py" = ["E501", "W293"]
-
-[tool.black]
-line-length = 100
-target-version = ["py39", "py310", "py311", "py312"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
