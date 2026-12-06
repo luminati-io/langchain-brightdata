@@ -102,10 +102,10 @@ jobs:
           from importlib.metadata import version
 
           import langchain_brightdata
-          from langchain_brightdata import BrightDataSERP, BrightDataWebFetch, BrightDataWebScraperAPI
+          from langchain_brightdata import BrightDataSERP, BrightDataWebFetch, BrightDataSearchScrapers, BrightDataRunScraper
 
           print("imported", BrightDataSERP.__name__, BrightDataWebFetch.__name__,
-                BrightDataWebScraperAPI.__name__, "from", langchain_brightdata.__file__)
+                BrightDataSearchScrapers.__name__, BrightDataRunScraper.__name__, "from", langchain_brightdata.__file__)
           installed = version("langchain-brightdata")
           if installed != sys.argv[1]:
               sys.exit(f"installed version is {installed}, expected {sys.argv[1]}")

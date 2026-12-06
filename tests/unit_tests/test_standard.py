@@ -17,8 +17,6 @@ from langchain_brightdata import (
     BrightDataSERPAPIWrapper,
     BrightDataWebFetch,
     BrightDataWebFetchAPIWrapper,
-    BrightDataWebScraperAPI,
-    BrightDataWebScraperAPIWrapper,
 )
 
 API_KEY = "test-key"
@@ -60,28 +58,6 @@ class TestBrightDataWebFetchStandard(ToolsUnitTests):
     @property
     def init_from_env_params(self) -> Tuple[Dict[str, str], Dict[str, Any], Dict[str, Any]]:
         return ENV, {}, {"api_wrapper": BrightDataWebFetchAPIWrapper(bright_data_api_key=ENV_KEY)}
-
-
-class TestBrightDataWebScraperAPIStandard(ToolsUnitTests):
-    @property
-    def tool_constructor(self) -> Type[BrightDataWebScraperAPI]:
-        return BrightDataWebScraperAPI
-
-    @property
-    def tool_constructor_params(self) -> Dict[str, Any]:
-        return {"bright_data_api_key": API_KEY}
-
-    @property
-    def tool_invoke_params_example(self) -> Dict[str, Any]:
-        return {"dataset_type": "amazon_product", "url": "https://www.amazon.com/dp/B0863TXGM3"}
-
-    @property
-    def init_from_env_params(self) -> Tuple[Dict[str, str], Dict[str, Any], Dict[str, Any]]:
-        return (
-            ENV,
-            {},
-            {"api_wrapper": BrightDataWebScraperAPIWrapper(bright_data_api_key=ENV_KEY)},
-        )
 
 
 class TestBrightDataSearchScrapersStandard(ToolsUnitTests):

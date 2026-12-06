@@ -7,7 +7,6 @@ import urllib.parse
 import warnings
 from typing import Any, Dict, List, Optional
 
-import aiohttp
 import requests
 from langchain_core._api import LangChainDeprecationWarning
 from langchain_core.tools import ToolException
@@ -32,8 +31,6 @@ SEARCH_TIMEOUT = 120
 ZONE_CREATE_TIMEOUT = 120
 ZONE_READY_TIMEOUT = 240
 ZONE_READY_POLL = 5
-# A request with no timeout can hang for ever.
-SCRAPER_TIMEOUT = 120
 
 # Only these two return structured results (measured 2026-11-26, 10 runs per engine).
 SEARCH_ENGINES = ("google", "bing")
@@ -815,132 +812,3 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                 f'named "{zone}" there. Creating zones through the API is limited to keys '
                 "with the Admin or Ops role."
             )
-
-
-class BrightDataWebScraperAPIWrapper(BrightDataAPIWrapper):
-    """Wrapper for Bright Data Dataset API.
-    
-    This wrapper can be used to access Bright Data's structured datasets,
-    including product data, social media profiles, and more.
-    """
-
-    def get_dataset_data(
-        self,
-        dataset_id: str,
-        url: Optional[str] = None,
-        zipcode: Optional[str] = None,
-        additional_params: Optional[Dict[str, Any]] = None,
-        max_poll_attempts: int = 60,
-        poll_interval: int = 1,
-    ) -> Dict:
-        """Get structured data from a Bright Data Dataset.
-
-        Args:
-            dataset_id: The ID of the Bright Data Dataset to query
-            url: URL to extract data from (required for most datasets)
-            zipcode: Optional zipcode for location-specific data
-            additional_params: Any additional parameters to include in the request
-            max_poll_attempts: Maximum number of polling attempts (default: 60)
-            poll_interval: Seconds to wait between polls (default: 10)
-
-        Returns:
-            Dictionary containing the extracted structured data
-        """
-        request_data = {}
-
-        if url:
-            request_data["url"] = url
-
-        if zipcode:
-            request_data["zipcode"] = zipcode
-
-        if additional_params:
-            filtered_params = {k: v for k, v in additional_params.items() if v is not None and v != ""}
-            request_data.update(filtered_params)
-
-        response = requests.post(
-            f"{BRIGHTDATA_API_URL}/datasets/v3/scrape",
-            params={"dataset_id": dataset_id, "include_errors": "true"},
-            json=[request_data],
-            headers=self._get_headers(),
-            timeout=SCRAPER_TIMEOUT,
-        )
-
-        if response.status_code == 200:
-            return response.text
-
-        if response.status_code == 202:
-            response_data = response.json()
-            snapshot_id = response_data.get("snapshot_id")
-
-            if not snapshot_id:
-                raise ValueError(f"No snapshot_id in 202 response: {response.text}")
-
-            for attempt in range(max_poll_attempts):
-                time.sleep(poll_interval)
-
-                snapshot_response = requests.get(
-                    f"{BRIGHTDATA_API_URL}/datasets/v3/snapshot/{snapshot_id}",
-                    params={"format": "json"},
-                    headers=self._get_headers(),
-                    timeout=SCRAPER_TIMEOUT,
-                )
-
-                if snapshot_response.status_code == 200:
-                    return snapshot_response.text
-
-                if snapshot_response.status_code == 202:
-                    status_data = snapshot_response.json()
-                    status = status_data.get("status", "")
-                    if status in ["running", "building", "starting"]:
-                        continue
-                    continue
-
-                raise ValueError(
-                    f"Unexpected status {snapshot_response.status_code} while polling: {snapshot_response.text}"
-                )
-
-            raise ValueError(f"Timeout after {max_poll_attempts * poll_interval} seconds waiting for data")
-
-        error_message = f"Error {response.status_code}: {response.text}"
-        raise ValueError(error_message)
-    
-    async def get_dataset_data_async(
-        self,
-        dataset_id: str,
-        url: Optional[str] = None,
-        zipcode: Optional[str] = None,
-        additional_params: Optional[Dict[str, Any]] = None,
-    ) -> Dict:
-        """Get structured data from a Bright Data Dataset asynchronously.
-
-        Args:
-            dataset_id: The ID of the Bright Data Dataset to query
-            url: URL to extract data from (required for most datasets)
-            zipcode: Optional zipcode for location-specific data
-            additional_params: Any additional parameters to include in the request
-
-        Returns:
-            Dictionary containing the extracted structured data
-        """
-        request_data = {}
-
-        if url:
-            request_data["url"] = url
-
-        if zipcode:
-            request_data["zipcode"] = zipcode
-
-        if additional_params:
-            filtered_params = {k: v for k, v in additional_params.items() if v is not None and v != ""}
-            request_data.update(filtered_params)
-
-        async with aiohttp.ClientSession() as session:
-            async with session.post(
-                f"{BRIGHTDATA_API_URL}/datasets/v3/trigger",
-                params={"dataset_id": dataset_id, "include_errors": "true"},
-                json=[request_data],
-                headers=self._get_headers(),
-                timeout=aiohttp.ClientTimeout(total=SCRAPER_TIMEOUT),
-            ) as response:
-                return response
