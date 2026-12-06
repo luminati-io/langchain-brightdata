@@ -363,7 +363,8 @@ def own_words(reply):
     return headers.get("x-brd-err-msg") or headers.get("x-brd-error") or reply["body"]
 
 
-# The only sentences the package adds after the reply. Neither names a cause.
+# The sentences the package adds after the reply. None names a cause. A reply that says
+# the zone was not found gets a fourth one, which points at the zone: test_search_zone.py.
 SAME_REQUEST = (
     "A retry would send the same request. Check the API key, the zone and the search "
     "settings against Bright Data's reply."

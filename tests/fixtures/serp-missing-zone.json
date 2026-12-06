@@ -1,0 +1,26 @@
+{
+  "meta": {
+    "captured": "2026-12-06",
+    "note": "Replies from the live API, unchanged. Only x-brd-* headers are kept, and these replies had none. The zone in each request was a random name that the account never had; no reply repeats it."
+  },
+  "replies": {
+    "search through a zone the account never had": {
+      "request": "POST https://api.brightdata.com/request",
+      "status": 403,
+      "headers": {},
+      "body": "Access denied: zone_not_found"
+    },
+    "zone creation refused: the key may not create zones": {
+      "request": "POST https://api.brightdata.com/zone",
+      "status": 403,
+      "headers": {},
+      "body": "Your API key lacks the required permissions for this action. You can change your token permissions at https://brightdata.com/cp/setting/users"
+    },
+    "made-up API key, zone the account never had": {
+      "request": "POST https://api.brightdata.com/request",
+      "status": 401,
+      "headers": {},
+      "body": "Invalid credentials"
+    }
+  }
+}
