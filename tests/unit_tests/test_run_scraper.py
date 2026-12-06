@@ -1375,9 +1375,9 @@ def test_a_run_that_gets_no_reply_warns_that_it_may_be_billed(rsps):
     result = BrightDataRunScraper().invoke({"scraper": KEYWORD, "params": CABLE})
 
     assert result == (
-        "Bright Data sent no reply to gd_l7q7dkf244hwjntr0/discover_by_keyword in 90 seconds. "
-        "The job may have started and may be billed, and its job_id is not known. The request "
-        "was not sent again. Sending it again can bill a second time."
+        "Could not run gd_l7q7dkf244hwjntr0/discover_by_keyword: Bright Data sent no reply in "
+        "90 seconds. The job may have started and may be billed, and its job_id is not known. "
+        "The request was not sent again: calling again starts a new paid run. [ReadTimeout]"
     )
 
 
@@ -1389,8 +1389,8 @@ def test_a_run_that_could_not_connect_says_nothing_was_sent(rsps):
     result = BrightDataRunScraper().invoke({"scraper": KEYWORD, "params": CABLE})
 
     assert result == (
-        "Could not connect to Bright Data to run gd_l7q7dkf244hwjntr0/discover_by_keyword "
-        "(ConnectTimeout). Nothing was sent, so nothing was run."
+        "Could not connect to Bright Data to run gd_l7q7dkf244hwjntr0/discover_by_keyword. "
+        "Nothing was sent, so nothing was run. [ConnectTimeout]"
     )
     assert "billed" not in result
     assert len(rsps.calls) == 1
