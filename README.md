@@ -59,7 +59,7 @@ When a tool refuses a call or the request fails, it returns a plain sentence tha
 
 ## BrightDataSERP
 
-Search Google or Bing. The reply is JSON text: `{"organic": [{"link", "title", "description"}, ...], "next_start": 10, "omitted": [...]}`. `next_start` is there when the engine reports a next page, and `omitted` names the parts of the page that were left out. Shopping, news and image results come in `organic` in the same shape.
+Search Google or Bing. The reply is JSON text: `{"organic": [{"link", "title", "description"}, ...], "next_start": 10, "omitted": [...]}`. `next_start` is there when the engine reports a next page, and `omitted` names the parts of the page that were left out. A Bing result can come without `description`. Shopping, news and image results come in `organic` in the same shape. A search that finds nothing returns a plain sentence.
 
 ```python
 from langchain_brightdata import BrightDataSERP
@@ -78,7 +78,7 @@ results = serp.invoke({"query": "ADAC Elektroauto", "search_engine": "bing", "co
 | `device_type` | `None` (desktop) | `"mobile"`, `"ios"` or `"android"` |
 | `start` | none | The `next_start` of the previous reply, to get the next page |
 
-Searches go through a SERP API zone named `serp` in your Bright Data account. If the account has no zone with that name, the first search tries to create it, which can take several minutes. To use another zone, or to get Bright Data's whole parsed page instead of the short reply, set it when creating the tool: `BrightDataSERP(zone="my_zone", reply_format="full")`.
+Searches go through a SERP API zone named `serp` in your Bright Data account. If the account has no zone with that name, the first search tries to create it, which can take several minutes. If your API key may not create zones, the search returns an error instead: create a SERP API zone named `serp` at https://brightdata.com/cp/zones, then search again. To use another zone, or to get Bright Data's whole parsed page instead of the short reply, set it when creating the tool: `BrightDataSERP(zone="my_zone", reply_format="full")`.
 
 ## BrightDataWebFetch
 
@@ -133,20 +133,10 @@ Developer settings: `default_limit` (`10`), `max_limit` (`1000`; a higher `limit
 
 Do not bind this tool with `strict=True`: `params` is a free-form object, and a strict schema leaves it no keys. If you give `create_agent` a `response_format`, pass it as `ToolStrategy(Schema)` (`from langchain.agents.structured_output import ToolStrategy`).
 
-## BrightDataWebScraperAPI
-
-The older scraper tool, with a fixed list of dataset types. `BrightDataWebScraperAPI.get_supported_datasets()` lists them with the inputs each one needs. For a site that is not listed, use `BrightDataSearchScrapers` and `BrightDataRunScraper`.
-
-```python
-from langchain_brightdata import BrightDataWebScraperAPI
-
-scraper = BrightDataWebScraperAPI()
-product = scraper.invoke({"url": "https://www.amazon.com/dp/B088NRLMPV", "dataset_type": "amazon_product"})
-```
-
 ## Upgrading from 0.2.0
 
 - `BrightDataUnlocker` and `BrightDataUnlockerAPIWrapper` are removed. Importing them raises an `ImportError`. Use `BrightDataWebFetch`: its inputs are `url`, `format` and `start`, and it takes no `zone`, `country` or `data_format`.
+- `BrightDataWebScraperAPI` and `BrightDataWebScraperAPIWrapper` are removed. Importing them raises an `ImportError`. Use `BrightDataSearchScrapers` to find a scraper and `BrightDataRunScraper` to run it.
 - The default `brightdata_serp` reply is now each result's link, title and description. Set `reply_format="full"` for Bright Data's whole parsed page, or `parse_results=False` for the HTML page.
 - `zone` and `parse_results` are no longer inputs of a search call. Set them when creating the tool. A call that still passes the tool's own `parse_results` value works and gives a deprecation warning.
 - `search_engine` accepts only `"google"` and `"bing"`, and `search_type` only the four values above. Other values are refused before any request.
