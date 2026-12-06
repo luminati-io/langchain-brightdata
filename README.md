@@ -91,7 +91,7 @@ fetch = BrightDataWebFetch()
 page = fetch.invoke({"url": "https://example.com"})
 ```
 
-Inputs: `url` (required), `format` (`"markdown"`, the default, or `"text"`) and `start` (`0`). A page longer than `max_chars` comes in parts. Each part ends with one line that gives the `start` value for the next part. Developer settings: `format` (`"html"`, the page source, can only be set here; a tool created with `format` offers the model no choice), `max_chars` (`40000`; `None` returns every page whole) and `timeout` (`120` seconds to wait for one page). If the reply has no content in the format asked for, the tool returns the markdown or the plain text instead.
+Inputs: `url` (required), `format` (`"markdown"`, the default, or `"text"`) and `start` (`0`). A page longer than `max_chars` comes in parts. Each part ends with one line that gives the `start` value for the next part, or says that the page is complete. Developer settings: `format` (`"html"`, the page source, can only be set here; a tool created with `format` offers the model no choice), `max_chars` (`40000`; `None` returns every page whole) and `timeout` (`120` seconds to wait for one page). If the reply has no content in the format asked for, the tool returns the markdown or the plain text instead.
 
 ## BrightDataSearchScrapers
 
