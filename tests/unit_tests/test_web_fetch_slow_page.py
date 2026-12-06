@@ -314,12 +314,19 @@ def test_still_running_with_no_usable_snapshot_id_cannot_be_followed(rsps, clock
     assert len(rsps.calls) == 1
 
 
-def test_no_first_reply_says_only_that(rsps, clock):
+def test_no_first_reply_in_time_says_the_read_may_be_billed(rsps, clock):
+    # The request was sent: Bright Data may have started the read, and its id is in the
+    # reply that did not come.
     rsps.add(responses.POST, SCRAPE, body=requests.exceptions.ReadTimeout("slow"))
 
     result = BrightDataWebFetch().invoke({"url": PAGE})
 
-    assert result == f"Could not read {PAGE}: Bright Data sent no reply in 70 seconds."
+    assert result == (
+        f"Could not read {PAGE}: Bright Data sent no reply in 70 seconds. Bright Data may "
+        "already have read the page and billed for it, and its job id is not known: reading "
+        "the page again starts a new paid read. [ReadTimeout]"
+    )
+    assert len(rsps.calls) == 1
 
 
 def test_a_long_reply_is_cut_in_the_message(rsps, clock):

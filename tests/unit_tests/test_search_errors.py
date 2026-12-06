@@ -262,10 +262,11 @@ def test_engine_names_are_not_case_sensitive(rsps, waits, engine):
 @pytest.mark.parametrize(
     "failure, words, next_step",
     [
+        # The search was sent and got no reply in time: it may have been run and billed.
         (
             requests.exceptions.ReadTimeout("slow"),
-            "no reply from Bright Data in 120 seconds",
-            "try the search again",
+            "Bright Data sent no reply in 120 seconds",
+            "searching again can bill a second time",
         ),
         # More in test_network_errors.py.
         (
@@ -281,7 +282,9 @@ def test_no_reply_is_a_clear_error_too(rsps, waits, failure, words, next_step):
     shown = BrightDataSERP().invoke({"query": "pizza"})
 
     assert words in shown and next_step in shown.lower()
+    assert shown.endswith(f"[{type(failure).__name__}]")
     assert "HTTPSConnectionPool" not in shown
+    assert len(rsps.calls) == 1
     assert waits == []
 
 

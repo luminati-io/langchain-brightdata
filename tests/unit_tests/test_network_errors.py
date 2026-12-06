@@ -670,8 +670,8 @@ def test_a_run_that_breaks_may_be_billed_and_is_not_sent_again(rsps, broke):
 
 @pytest.mark.parametrize("kind", UNSENT)
 def test_a_run_that_was_not_sent_ran_nothing(kind):
-    # Worded as the ConnectTimeout always was: one sentence for every connection not made,
-    # which names the certificate when that was refused.
+    # One sentence for every connection not made, which names the certificate when that
+    # was refused. The class name comes last, as in every other reply here.
     error = made_by_requests(kind)
     words, _, name, _ = UNSENT[kind]
     why = f": {words}" if kind == "certificate refused" else ""
@@ -682,9 +682,64 @@ def test_a_run_that_was_not_sent_ran_nothing(kind):
         assert len(mocked.calls) == 1
 
     assert result == (
-        f"Could not connect to Bright Data to run {KEYWORD}{why} ({name}). Nothing was sent, "
-        "so nothing was run."
+        f"Could not connect to Bright Data to run {KEYWORD}{why}. Nothing was sent, so nothing "
+        f"was run. [{name}]"
     )
+
+
+# A first request that got no reply in time was sent: Bright Data may have taken it, and
+# a new call may be billed again. Worded as every other request that may have been sent.
+
+
+def test_a_read_with_no_reply_in_time_may_be_billed(rsps):
+    rsps.add(responses.POST, SCRAPE, body=timed_out())
+
+    result = BrightDataWebFetch().invoke({"url": PAGE})
+
+    assert result == FETCH_LOST.format(
+        what="Bright Data sent no reply in 70 seconds", name="ReadTimeout"
+    )
+    assert len(rsps.calls) == 1
+
+
+def test_a_first_search_with_no_reply_in_time_may_be_billed(rsps, waits):
+    rsps.add(responses.POST, REQUEST, body=timed_out())
+
+    result = BrightDataSERP().invoke({"query": "pizza"})
+
+    assert result == SEARCH_LOST.format(
+        tries="and was not retried",
+        what="Bright Data sent no reply in 120 seconds",
+        name="ReadTimeout",
+    )
+    assert len(rsps.calls) == 1
+    assert waits == []
+
+
+def test_a_search_with_no_reply_in_time_while_a_new_zone_starts_may_be_billed(rsps, waits):
+    rsps.add(responses.POST, REQUEST, body='zone "serp" not found', status=400)
+    rsps.add(responses.POST, ZONE, json={"zone": {"created": "2026-11-26"}}, status=200)
+    rsps.add(responses.POST, REQUEST, body=timed_out())
+
+    result = BrightDataSERP().invoke({"query": "pizza"})
+
+    assert result == SEARCH_LOST.format(
+        tries="after 2 tries", what="Bright Data sent no reply in 120 seconds", name="ReadTimeout"
+    )
+    assert len(rsps.calls) == 3
+
+
+def test_a_run_with_no_reply_in_time_may_be_billed(rsps):
+    rsps.add(responses.POST, SCRAPE, body=timed_out())
+
+    result = BrightDataRunScraper().invoke({"scraper": KEYWORD, "params": CABLE})
+
+    assert result == (
+        f"Could not run {KEYWORD}: Bright Data sent no reply in 90 seconds. The job may have "
+        "started and may be billed, and its job_id is not known. The request was not sent "
+        "again: calling again starts a new paid run. [ReadTimeout]"
+    )
+    assert len(rsps.calls) == 1
 
 
 # A header that cannot be sent is refused while the request is built: nothing left, so

@@ -737,19 +737,18 @@ def _fetch_broke(url: str, error: requests.exceptions.RequestException, seconds:
             f"{failed}: {_network_failure(error, seconds=seconds)}. Nothing was sent, so "
             f"nothing was billed: {_what_to_check(error)}, then read the page again. [{name}]"
         )
-    if isinstance(error, requests.exceptions.Timeout):
-        return f"{failed}: Bright Data sent no reply in {_seconds(seconds)} seconds."
     if isinstance(error, requests.exceptions.InvalidHeader):
         # Raised while the request is built: nothing left this machine.
         return (
             f"{failed}: a header of the request cannot be sent, so nothing was sent. Check "
             "the Bright Data API key."
         )
-    # The connection was made, or may have been: Bright Data may have read the page.
+    # The request was sent, or may have been (it was, when no reply came in time): Bright
+    # Data may have read the page.
     return (
-        f"{failed}: {_network_failure(error)}. Bright Data may already have read the page "
-        "and billed for it, and its job id is not known: reading the page again starts a new "
-        f"paid read. [{name}]"
+        f"{failed}: {_network_failure(error, seconds=seconds)}. Bright Data may already have "
+        "read the page and billed for it, and its job id is not known: reading the page again "
+        f"starts a new paid read. [{name}]"
     )
 
 
@@ -997,15 +996,9 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                 headers=self._get_headers(),
                 timeout=SEARCH_TIMEOUT,
             )
-        except requests.exceptions.Timeout as error:
-            # A ConnectTimeout is a Timeout too: no connection was made, so nothing was sent.
-            if first is not None or _no_connection(error):
-                raise ValueError(_search_broke(error, engine, query, tries, first)) from None
-            raise ValueError(
-                f"The search got no reply from Bright Data in {SEARCH_TIMEOUT} seconds. "
-                "Try the search again."
-            ) from None
         except requests.exceptions.RequestException as error:
+            # A Timeout too. A ConnectTimeout sent nothing; a search that got no reply in
+            # time was sent, and may have been run and billed. The message says which.
             raise ValueError(_search_broke(error, engine, query, tries, first)) from None
 
     def _create_serp_zone(self, zone: Optional[str]) -> None:
