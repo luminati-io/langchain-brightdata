@@ -38,14 +38,19 @@ Or pass it when creating a tool: `BrightDataSERP(bright_data_api_key="your-api-k
 
 ## Use with an agent
 
-Each tool is a LangChain `BaseTool`. This example uses `create_agent` from the `langchain` package, which is installed separately (`pip install langchain`) and can need a newer Python than this package does.
+Each tool is a LangChain `BaseTool`. The agent example also needs LangChain and a chat model. It runs on Python 3.10 or later:
+
+```bash
+pip install -U "langchain[openai]"
+export OPENAI_API_KEY="your-openai-key"
+```
 
 ```python
 from langchain.agents import create_agent
 from langchain_brightdata import BrightDataRunScraper, BrightDataSearchScrapers, BrightDataSERP, BrightDataWebFetch
 
 tools = [BrightDataSERP(), BrightDataWebFetch(), BrightDataSearchScrapers(), BrightDataRunScraper()]
-agent = create_agent("provider:model-name", tools)  # your chat model
+agent = create_agent("openai:gpt-5.4-mini", tools)  # or another provider:model
 result = agent.invoke({"messages": [{"role": "user", "content": "What is the latest version of langchain-brightdata on PyPI?"}]})
 print(result["messages"][-1].content)
 ```
