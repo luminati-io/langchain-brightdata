@@ -150,7 +150,7 @@ product = scraper.invoke({"url": "https://www.amazon.com/dp/B088NRLMPV", "datase
 
 ## Resources
 
-[Bright Data documentation](https://docs.brightdata.com/integrations/langchain), [API reference](https://docs.brightdata.com/api-reference) and [LangChain provider page](https://docs.langchain.com/oss/python/integrations/providers/brightdata).
+[Bright Data documentation](https://docs.brightdata.com/integrations/langchain) and [API reference](https://docs.brightdata.com/api-reference).
 
 ## License
 
