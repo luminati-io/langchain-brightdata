@@ -212,12 +212,6 @@ DATASETS = [
         "inputs": ["url"],
     },
     {
-        "id": "reuter_news",
-        "dataset_id": "gd_lyptx9h74wtlvpnfu",
-        "description": "Extract structured Reuters news data. Requires a valid Reuters news article URL.",
-        "inputs": ["url"],
-    },
-    {
         "id": "github_repository_file",
         "dataset_id": "gd_lyrexgxc24b3d4imjt",
         "description": "Extract structured GitHub repository file data. Requires a valid GitHub file URL.",
@@ -292,7 +286,7 @@ DatasetType = Literal[
     "tiktok_profiles", "tiktok_posts", "tiktok_shop", "tiktok_comments",
     "google_maps_reviews", "google_shopping", "google_play_store",
     "youtube_profiles", "youtube_videos", "youtube_comments",
-    "apple_app_store", "reuter_news", "github_repository_file", "yahoo_finance_business",
+    "apple_app_store", "github_repository_file", "yahoo_finance_business",
     "x_posts", "zillow_properties_listing", "booking_hotel_listings", "reddit_posts",
 ]
 
@@ -312,7 +306,7 @@ class BrightDataDatasetInput(BaseModel):
             "- TikTok: tiktok_profiles, tiktok_posts, tiktok_shop, tiktok_comments\n"
             "- Google: google_maps_reviews, google_shopping, google_play_store\n"
             "- YouTube: youtube_profiles, youtube_videos, youtube_comments\n"
-            "- Other: apple_app_store, reuter_news, github_repository_file, yahoo_finance_business, "
+            "- Other: apple_app_store, github_repository_file, yahoo_finance_business, "
             "x_posts, zillow_properties_listing, booking_hotel_listings, reddit_posts"
         )
     )
