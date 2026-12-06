@@ -25,11 +25,11 @@ from unittest import mock
 import pytest
 import requests
 import responses
+import urllib3.exceptions
 from langchain_core.tools import ToolException
 from urllib3.exceptions import (
     ConnectTimeoutError,
     MaxRetryError,
-    NameResolutionError,
     NewConnectionError,
     ProtocolError,
     ReadTimeoutError,
@@ -269,10 +269,15 @@ def test_the_live_error_is_built_as_requests_raised_it():
     assert str(reset()).startswith("('Connection aborted.', ConnectionResetError(10054, ")
 
 
+# urllib3 2 has its own error for a name that does not resolve. urllib3 1.26, which
+# Python 3.9 can get, raises its parent, NewConnectionError, for it.
+NOT_RESOLVED = getattr(urllib3.exceptions, "NameResolutionError", NewConnectionError)
+
+
 @pytest.mark.parametrize(
     "kind, raised, reason",
     [
-        ("unresolved", requests.exceptions.ConnectionError, NameResolutionError),
+        ("unresolved", requests.exceptions.ConnectionError, NOT_RESOLVED),
         ("refused", requests.exceptions.ConnectionError, NewConnectionError),
         ("timed out", requests.exceptions.ConnectTimeout, ConnectTimeoutError),
         ("proxy unreachable", requests.exceptions.ProxyError, NewConnectionError),
