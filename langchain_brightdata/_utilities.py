@@ -878,12 +878,13 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             # Bright Data goes on creating the zone after the client gives up.
             return
         except requests.exceptions.RequestException as error:
-            # No search is sent while it is not known whether the zone exists.
+            # No search is sent while it is not known whether the zone exists. The one that
+            # was sent got Bright Data's answer that the zone is missing, so it did not run.
             raise ValueError(
                 f'Bright Data did not find the search zone "{zone}", and the request to create '
                 f"it failed: {_network_failure(error)}. The zone may have been created. The "
-                "search was sent once and did not run, so nothing was billed for it: try it "
-                f"again in a minute. [{type(error).__name__}]"
+                "search was sent once and Bright Data did not run it: try it again in a "
+                f"minute. [{type(error).__name__}]"
             ) from None
         if response.status_code not in (200, 201):
             reply = response.text.strip()

@@ -291,9 +291,8 @@ def test_a_zone_creation_that_breaks_says_the_search_did_not_run(rsps, waits, br
 
     assert result == (
         'Bright Data did not find the search zone "serp", and the request to create it '
-        f"failed: {what}. The zone may have been created. The search was sent once and did "
-        "not run, so nothing was billed for it: try it again in a minute. "
-        f"[{NAME[broke]}]"
+        f"failed: {what}. The zone may have been created. The search was sent once and "
+        f"Bright Data did not run it: try it again in a minute. [{NAME[broke]}]"
     )
     # No search is sent after it: the zone may not exist.
     assert len(rsps.calls) == 2
