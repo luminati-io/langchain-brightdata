@@ -3,10 +3,13 @@
 Found by the bandit scan (B113) when the security checks were added.
 """
 
+import asyncio
+import sys
+
 import pytest
 import responses
 
-from langchain_brightdata import _utilities
+from langchain_brightdata import BrightDataWebScraperAPI
 from langchain_brightdata._utilities import BrightDataWebScraperAPIWrapper
 
 API = "https://api.brightdata.com"
@@ -28,32 +31,24 @@ def test_the_scraper_requests_have_a_timeout(monkeypatch):
         assert timeouts(rsps) == [120, 120]
 
 
-def test_the_async_scraper_request_has_a_timeout(monkeypatch):
-    sent = {}
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="asyncio needs a TCP socket pair on Windows, which the offline tests block",
+)
+def test_an_async_call_sends_the_same_requests(monkeypatch):
+    # The scraper tool has no async code of its own: ainvoke runs the same call in a thread.
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+    records = '[{"title": "a record"}]'
+    with responses.RequestsMock() as rsps:
+        rsps.add(
+            responses.POST, f"{API}/datasets/v3/scrape", json={"snapshot_id": "s1"}, status=202
+        )
+        rsps.add(responses.GET, f"{API}/datasets/v3/snapshot/s1", body=records, status=200)
+        reply = asyncio.run(
+            BrightDataWebScraperAPI().ainvoke(
+                {"dataset_type": "amazon_product", "url": "https://www.amazon.com/dp/B0863TXGM3"}
+            )
+        )
 
-    class Reply:
-        async def __aenter__(self):
-            return "reply"
-
-        async def __aexit__(self, *error):
-            return False
-
-    class Session:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *error):
-            return False
-
-        def post(self, url, **kwargs):
-            sent.update(kwargs)
-            return Reply()
-
-    monkeypatch.setattr(_utilities.aiohttp, "ClientSession", Session)
-    call = BrightDataWebScraperAPIWrapper().get_dataset_data_async("gd_x", "https://example.com")
-
-    # Nothing here waits on the network, so the call runs to its end without an event loop.
-    with pytest.raises(StopIteration):
-        call.send(None)
-
-    assert sent["timeout"].total == 120
+        assert reply == records
+        assert timeouts(rsps) == [120, 120]

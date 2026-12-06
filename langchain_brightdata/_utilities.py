@@ -7,7 +7,6 @@ import urllib.parse
 import warnings
 from typing import Any, Dict, List, Optional
 
-import aiohttp
 import requests
 from langchain_core._api import LangChainDeprecationWarning
 from langchain_core.tools import ToolException
@@ -904,43 +903,3 @@ class BrightDataWebScraperAPIWrapper(BrightDataAPIWrapper):
 
         error_message = f"Error {response.status_code}: {response.text}"
         raise ValueError(error_message)
-    
-    async def get_dataset_data_async(
-        self,
-        dataset_id: str,
-        url: Optional[str] = None,
-        zipcode: Optional[str] = None,
-        additional_params: Optional[Dict[str, Any]] = None,
-    ) -> Dict:
-        """Get structured data from a Bright Data Dataset asynchronously.
-
-        Args:
-            dataset_id: The ID of the Bright Data Dataset to query
-            url: URL to extract data from (required for most datasets)
-            zipcode: Optional zipcode for location-specific data
-            additional_params: Any additional parameters to include in the request
-
-        Returns:
-            Dictionary containing the extracted structured data
-        """
-        request_data = {}
-
-        if url:
-            request_data["url"] = url
-
-        if zipcode:
-            request_data["zipcode"] = zipcode
-
-        if additional_params:
-            filtered_params = {k: v for k, v in additional_params.items() if v is not None and v != ""}
-            request_data.update(filtered_params)
-
-        async with aiohttp.ClientSession() as session:
-            async with session.post(
-                f"{BRIGHTDATA_API_URL}/datasets/v3/trigger",
-                params={"dataset_id": dataset_id, "include_errors": "true"},
-                json=[request_data],
-                headers=self._get_headers(),
-                timeout=aiohttp.ClientTimeout(total=SCRAPER_TIMEOUT),
-            ) as response:
-                return response
