@@ -11,6 +11,7 @@ from langchain_core.tools import BaseTool, ToolException
 from pydantic import BaseModel, Field, PrivateAttr
 
 from ._scraper_search import search_catalogue
+from ._utilities import _network_failure
 
 # Public files on the docs site. They need no API key, and none is ever sent to them.
 # The full catalogue: every scraper with the inputs and the output fields of each method.
@@ -35,8 +36,6 @@ QUERY_ECHO_LIMIT = 200
 COLLECT = "collect_by_url"
 # A dataset id goes into the address of the details file, so only plain ids are used.
 _DATASET_ID = re.compile(r"[A-Za-z0-9_]+")
-# How much of a failure's own text an error message carries.
-_REASON_LIMIT = 300
 
 NO_MATCH_NOTE = (
     "No scraper matched. Try 1 to 3 simple keywords, such as the site name "
@@ -96,7 +95,10 @@ def _get_json(
     try:
         response = session.get(url, timeout=timeout, headers=headers)
     except requests.exceptions.RequestException as e:
-        raise ValueError(f"{type(e).__name__}: {e}"[:_REASON_LIMIT]) from None
+        # In words: Python's text of the error is written for programmers.
+        raise ValueError(
+            f"{_network_failure(e, to=None, seconds=timeout)} [{type(e).__name__}]"
+        ) from None
     if response.status_code != 200:
         raise ValueError(f"HTTP {response.status_code}")
     try:

@@ -260,18 +260,27 @@ def test_engine_names_are_not_case_sensitive(rsps, waits, engine):
 
 
 @pytest.mark.parametrize(
-    "failure, words",
+    "failure, words, next_step",
     [
-        (requests.exceptions.ReadTimeout("slow"), "no reply from Bright Data in 120 seconds"),
-        (requests.exceptions.ConnectionError("dns"), "Could not reach Bright Data"),
+        (
+            requests.exceptions.ReadTimeout("slow"),
+            "no reply from Bright Data in 120 seconds",
+            "try the search again",
+        ),
+        # More in test_network_errors.py.
+        (
+            requests.exceptions.ConnectionError("dns"),
+            "the connection to Bright Data failed",
+            "searching again can bill a second time",
+        ),
     ],
 )
-def test_no_reply_is_a_clear_error_too(rsps, waits, failure, words):
+def test_no_reply_is_a_clear_error_too(rsps, waits, failure, words, next_step):
     rsps.add(responses.POST, REQUEST_URL, body=failure)
 
     shown = BrightDataSERP().invoke({"query": "pizza"})
 
-    assert words in shown and "try the search again" in shown.lower()
+    assert words in shown and next_step in shown.lower()
     assert "HTTPSConnectionPool" not in shown
     assert waits == []
 

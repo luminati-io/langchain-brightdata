@@ -10,7 +10,7 @@ from langchain_core.callbacks import CallbackManagerForToolRun
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field, PrivateAttr
 
-from ._utilities import BRIGHTDATA_API_URL, BrightDataAPIWrapper, _fetch_said
+from ._utilities import BRIGHTDATA_API_URL, BrightDataAPIWrapper, _fetch_said, _network_failure
 from .brightdata_search_scrapers import _loaded_fields, _loaded_inputs
 
 SCRAPE_URL = f"{BRIGHTDATA_API_URL}/datasets/v3/scrape"
@@ -634,10 +634,11 @@ class BrightDataRunScraper(BaseTool):
                 "nothing was run."
             ) from None
         except requests.exceptions.RequestException as e:
+            # The connection broke, perhaps after Bright Data took the job: worded like a
+            # 5xx to this request.
             raise ValueError(
-                f"Could not reach Bright Data to run {handle} ({type(e).__name__}). If the "
-                "request did arrive, the job runs and is billed, and its job_id is not "
-                "known. The request was not sent again."
+                f"Could not run {handle}: {_network_failure(e)}. {_PAID_AGAIN} "
+                f"[{type(e).__name__}]"
             ) from None
 
         if response.status_code == 202:

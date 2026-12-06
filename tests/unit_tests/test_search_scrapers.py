@@ -815,7 +815,10 @@ def test_each_tool_keeps_its_own_copy(rsps):
         ({"status": 200, "json": {"scrapers": {}}}, "the reply holds no list of scrapers"),
         ({"status": 200, "json": {"scrapers": []}}, "the reply holds no list of scrapers"),
         ({"status": 200, "json": []}, "the reply holds no list of scrapers"),
-        ({"body": requests.exceptions.ConnectTimeout("timed out")}, "ConnectTimeout: timed out"),
+        (
+            {"body": requests.exceptions.ConnectTimeout("timed out")},
+            "no connection could be made in 30 seconds [ConnectTimeout]",
+        ),
     ],
 )
 def test_a_catalogue_that_cannot_be_loaded_is_reported_as_an_error(rsps, failure, reason):

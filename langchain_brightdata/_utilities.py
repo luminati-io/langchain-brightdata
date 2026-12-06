@@ -13,6 +13,7 @@ from langchain_core._api import LangChainDeprecationWarning
 from langchain_core.tools import ToolException
 from langchain_core.utils import get_from_dict_or_env
 from pydantic import BaseModel, ConfigDict, SecretStr, TypeAdapter, ValidationError, model_validator
+from urllib3.exceptions import ProtocolError
 
 BRIGHTDATA_API_URL = "https://api.brightdata.com"
 # What an API key that can be sent looks like, once the spaces and line breaks at its ends
@@ -422,6 +423,20 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
                 f"Could not read {url}: Bright Data sent no reply in "
                 f"{_seconds(first_reply)} seconds."
             ) from None
+        except requests.exceptions.InvalidHeader:
+            # Raised while the request is built: nothing left this machine.
+            raise ValueError(
+                f"Could not read {url}: a header of the request cannot be sent, so nothing "
+                "was sent. Check the Bright Data API key."
+            ) from None
+        except requests.exceptions.RequestException as error:
+            # The connection broke, not the read: Bright Data may have read the page. Its
+            # job id is not known, because the Fetch API sends it in the reply that was lost.
+            raise ValueError(
+                f"Could not read {url}: {_network_failure(error)}. Bright Data may already "
+                "have read the page and billed for it, and its job id is not known: reading "
+                f"the page again starts a new paid read. [{type(error).__name__}]"
+            ) from None
         if response.status_code == FETCH_RETRY_STATUS:
             response = self._scrape_again(url, response, deadline)
         if response.status_code == 202:
@@ -604,6 +619,66 @@ def _fetch_wait(response: requests.Response) -> float:
     return min(wait, FETCH_POLL_MAX)
 
 
+def _network_failure(
+    error: requests.exceptions.RequestException,
+    to: Optional[str] = "Bright Data",
+    seconds: Optional[float] = None,
+) -> str:
+    """What happened to a request that got no reply, in words that hold for its kind of
+    error: "the connection to Bright Data was closed before the reply arrived". `to` is
+    where the request went (None leaves it out), and `seconds` is its time limit.
+
+    Python's own text of the error is never used. It is written for programmers, as in
+    "('Connection aborted.', ConnectionResetError(10054, ...))", and it can repeat the
+    address of the request.
+    """
+    there = f" to {to}" if to else ""
+    within = f"in {_seconds(seconds)} seconds" if seconds is not None else "in time"
+    # The order matters: ProxyError, SSLError and ConnectTimeout are ConnectionErrors, and
+    # ConnectTimeout is a Timeout too.
+    if isinstance(error, requests.exceptions.ProxyError):
+        return f"the proxy between this machine and {to} failed" if to else "the proxy failed"
+    if isinstance(error, requests.exceptions.SSLError):
+        return f"the secure connection{there} failed"
+    if isinstance(error, requests.exceptions.ConnectTimeout):
+        return f"no connection{there} could be made {within}"
+    if isinstance(error, requests.exceptions.Timeout):
+        return f"{to} sent no reply {within}" if to else f"no reply came {within}"
+    if isinstance(error, requests.exceptions.ChunkedEncodingError):
+        return f"the connection{there} was closed while the reply was arriving"
+    if isinstance(error, requests.exceptions.ContentDecodingError):
+        source = f" from {to}" if to else ""
+        return f"the reply{source} arrived but could not be decoded"
+    if isinstance(error, requests.exceptions.ConnectionError):
+        # urllib3's "Connection aborted.": a reset or a close while the reply was awaited.
+        if error.args and isinstance(error.args[0], ProtocolError):
+            return f"the connection{there} was closed before the reply arrived"
+        return f"the connection{there} failed"
+    return f"the request{there} failed"
+
+
+def _search_broke(
+    error: requests.exceptions.RequestException, engine: str, query: str, tries: int
+) -> str:
+    """What failed, what happened, whether the search was sent again, and what searching
+    again costs: the message for a search whose request got no reply."""
+    if len(query) > 100:
+        query = query[:100] + "..."
+    search = f'{engine.capitalize()} search for "{query}" failed'
+    if isinstance(error, requests.exceptions.InvalidHeader):
+        # Raised while the request is built: nothing left this machine.
+        return (
+            f"{search}: a header of the request cannot be sent, so nothing was sent. Check "
+            "the Bright Data API key."
+        )
+    attempts = f"after {tries} tries" if tries > 1 else "and was not retried"
+    return (
+        f"{search} {attempts}: {_network_failure(error)}. Bright Data may already have run "
+        "the search and billed for it: searching again can bill a second time. "
+        f"[{type(error).__name__}]"
+    )
+
+
 class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
     """Wrapper for Bright Data SERP API."""
 
@@ -717,7 +792,7 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
 
         request_params = {k: v for k, v in request_params.items() if v is not None}
 
-        response = self._send_search(request_params)
+        response = self._send_search(request_params, search_engine, asked)
         if _zone_missing(response):
             # A new account has no SERP API zone. Create it, then search until it answers:
             # a zone made through the API can report "not found" for a couple of minutes.
@@ -727,7 +802,7 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             # waiting cannot fix (bad key, rate limit), or at the deadline.
             sent = 1
             while True:
-                response = self._send_search(request_params)
+                response = self._send_search(request_params, search_engine, asked, sent + 1)
                 sent += 1
                 missing = _zone_missing(response)
                 # A zone that is still warming up can also answer 200 with an empty body,
@@ -756,7 +831,7 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             tries = 2
             first = response
             try:
-                response = self._send_search(request_params)
+                response = self._send_search(request_params, search_engine, asked, tries)
             except ValueError:
                 # The second try got no reply at all: report the reason from the first.
                 pass
@@ -767,7 +842,11 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
 
         return response.text
 
-    def _send_search(self, request_params: Dict[str, Any]) -> requests.Response:
+    def _send_search(
+        self, request_params: Dict[str, Any], engine: str, query: str, tries: int = 1
+    ) -> requests.Response:
+        """Send the search once. `tries` counts the searches sent for this call, this one
+        included: a message about a broken connection says it."""
         try:
             return requests.post(
                 f"{BRIGHTDATA_API_URL}/request",
@@ -780,11 +859,8 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                 f"The search got no reply from Bright Data in {SEARCH_TIMEOUT} seconds. "
                 "Try the search again."
             ) from None
-        except requests.exceptions.ConnectionError as error:
-            raise ValueError(
-                f"Could not reach Bright Data ({type(error).__name__}). "
-                "Check the network connection, then try the search again."
-            ) from None
+        except requests.exceptions.RequestException as error:
+            raise ValueError(_search_broke(error, engine, query, tries)) from None
 
     def _create_serp_zone(self, zone: Optional[str]) -> None:
         """Create a SERP API zone in the account. The caller waits until it answers."""
@@ -801,6 +877,14 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
         except requests.exceptions.Timeout:
             # Bright Data goes on creating the zone after the client gives up.
             return
+        except requests.exceptions.RequestException as error:
+            # No search is sent while it is not known whether the zone exists.
+            raise ValueError(
+                f'Bright Data did not find the search zone "{zone}", and the request to create '
+                f"it failed: {_network_failure(error)}. The zone may have been created. The "
+                "search was sent once and did not run, so nothing was billed for it: try it "
+                f"again in a minute. [{type(error).__name__}]"
+            ) from None
         if response.status_code not in (200, 201):
             reply = response.text.strip()
             if len(reply) > _SAID_LIMIT:
