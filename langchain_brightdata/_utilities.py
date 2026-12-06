@@ -96,7 +96,17 @@ _FETCH_ENDED = ("failed", "canceled", "cancelled")
 # A snapshot id goes into the address of the follow-up requests, so only plain ids are used.
 _SNAPSHOT_ID = re.compile(r"[A-Za-z0-9_-]+")
 
+# A search through a zone the account does not have. Bright Data answers it with a real
+# HTTP 403 whose whole body is the text below, and no x-brd-* header. First seen on
+# 2026-12-03, recorded on 2026-12-06 (tests/fixtures/serp-missing-zone.json). It is
+# "Unknown zone" in https://docs.brightdata.com/products/web-unlocker/error-codes
+_ZONE_NOT_FOUND_403 = "Access denied: zone_not_found"
+# The replies it sent for the same thing until 2026-12-02 (seen live on 2026-11-25):
+# HTTP 400 with this text, or HTTP 200 with an empty body and the error code client_10002.
 _ZONE_NOT_FOUND = re.compile(r'zone ".*" not found')
+# Any wording of "the zone was not found". A reply that says so in a shape not listed
+# above creates no zone: its error message points at the zone instead.
+_SAYS_ZONE_NOT_FOUND = re.compile(r'zone[ _]not[ _]found|zone ".*" not found', re.IGNORECASE)
 # How much of Bright Data's own text an error message carries. The longest reply seen
 # (a request validation error) is about 250 characters.
 _SAID_LIMIT = 600
@@ -180,8 +190,14 @@ def _error_reason(response: requests.Response) -> str:
 
 
 def _zone_missing(response: requests.Response) -> bool:
-    """Bright Data reports a missing zone as HTTP 400 text or as a header on an empty 200."""
+    """True for the replies Bright Data is known to send when the account has no such zone.
+
+    Only these lead to a request that creates the zone. Another HTTP 403, or other words
+    after "Access denied:", is not one of them.
+    """
     if _error_code(response) == "client_10002":
+        return True
+    if response.status_code == 403 and response.text.strip() == _ZONE_NOT_FOUND_403:
         return True
     return response.status_code >= 400 and bool(_ZONE_NOT_FOUND.search(response.text))
 
@@ -252,6 +268,7 @@ def _search_error(
     query: str,
     tries: int,
     first: Optional[requests.Response] = None,
+    zone: Optional[str] = None,
 ) -> str:
     """What failed, the reply Bright Data sent, and a next step.
 
@@ -260,7 +277,19 @@ def _search_error(
     """
     if len(query) > 100:
         query = query[:100] + "..."
-    if _is_rate_limit(response):
+    said = _reply(response)
+    if first is not None and _error_code(response) in _QUERY_BLOCKED_CODES:
+        # The second try met the block that the first failure set. The first reply is
+        # the reason the search failed, so it is shown too.
+        said = f"{_reply(first)}; and to the second try: {said}"
+    if zone and _SAYS_ZONE_NOT_FOUND.search(said):
+        # Bright Data's own text says the zone was not found, in a reply that
+        # _zone_missing does not act on. The next step is the one a refused creation gives.
+        next_step = (
+            f'Check the zone "{zone}" at https://brightdata.com/cp/zones: if it is '
+            f'missing, create a SERP API zone named "{zone}" there.'
+        )
+    elif _is_rate_limit(response):
         next_step = "Send fewer searches per minute, then try again."
     elif not _search_can_retry(response):
         next_step = (
@@ -271,11 +300,6 @@ def _search_error(
         wait = max(_blocked_for(response), SEARCH_RETRY_WAIT)
         next_step = f"You can search again after {wait} seconds, or reword the query."
     attempts = f"after {tries} tries" if tries > 1 else "and was not retried"
-    said = _reply(response)
-    if first is not None and _error_code(response) in _QUERY_BLOCKED_CODES:
-        # The second try met the block that the first failure set. The first reply is
-        # the reason the search failed, so it is shown too.
-        said = f"{_reply(first)}; and to the second try: {said}"
     return (
         f'{engine.capitalize()} search for "{query}" failed {attempts} '
         f"(Bright Data replied: {said}). {next_step}"
@@ -732,7 +756,9 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                 if not missing and not _search_failed(response):
                     return response.text
                 if not missing and _final_for_a_new_zone(response):
-                    raise ValueError(_search_error(response, search_engine, asked, sent))
+                    raise ValueError(
+                        _search_error(response, search_engine, asked, sent, zone=zone)
+                    )
                 if time.monotonic() >= deadline:
                     raise ValueError(
                         f'The search zone "{zone}" did not return results within '
@@ -758,9 +784,11 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                 # The second try got no reply at all: report the reason from the first.
                 pass
             if _search_failed(response):
-                raise ValueError(_search_error(response, search_engine, asked, tries, first))
+                raise ValueError(
+                    _search_error(response, search_engine, asked, tries, first, zone=zone)
+                )
         if _search_failed(response):
-            raise ValueError(_search_error(response, search_engine, asked, tries))
+            raise ValueError(_search_error(response, search_engine, asked, tries, zone=zone))
 
         return response.text
 
