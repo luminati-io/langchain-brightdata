@@ -86,19 +86,27 @@ def test_only_one_retry_is_sent(rsps, clock):
 
 
 @pytest.mark.parametrize(
-    "error",
+    "error, what",
     [
-        requests.exceptions.ReadTimeout("no reply"),
-        requests.exceptions.ConnectionError("connection reset"),
+        (requests.exceptions.ReadTimeout("no reply"), "Bright Data sent no reply in time"),
+        (requests.exceptions.ConnectionError("reset"), "the connection to Bright Data failed"),
     ],
 )
-def test_a_retry_with_no_reply_reports_the_502(rsps, clock, error):
+def test_a_retry_with_no_reply_says_it_may_be_billed(rsps, clock, error, what):
+    # The second request was sent, or may have been: it can start a paid read, as the
+    # first can. More in test_network_errors.py.
     scrape(rsps, "Bad Gateway", 502)
     rsps.add(responses.POST, SCRAPE, body=error)
 
     result = BrightDataWebFetch().invoke({"url": PAGE})
 
-    assert result == f"Could not read {PAGE} (Bright Data replied: HTTP 502: Bad Gateway)."
+    assert result == (
+        f"Could not read {PAGE} after 2 tries (Bright Data replied to the first: HTTP 502: Bad "
+        f"Gateway): on the second, {what}. Bright Data may already have read the page and "
+        "billed for it, and its job id is not known: reading the page again starts a new paid "
+        f"read. [{type(error).__name__}]"
+    )
+    assert len(posts(rsps)) == 2
 
 
 def test_the_wait_is_the_one_bright_data_names(rsps, clock):

@@ -16,6 +16,10 @@ requests and urllib3 make those errors themselves below, with only the call that
 connection and the TLS handshake replaced. The other errors are built the way requests and
 urllib3 raise them. The text of each holds what must never reach the agent: Python's
 words, the error code, a key or a customer id. No request leaves this machine.
+
+For the request WebFetch sends again after a 502, requests, urllib3 and http.client run
+whole, over stand-in connections that keep each request sent on them: the tests count the
+requests really sent.
 """
 
 import functools
@@ -423,6 +427,248 @@ def test_a_developer_gets_the_same_sentence_and_no_requests_error_behind_it(rsps
     assert not [link for link in chain(error.value) if isinstance(link, requests.RequestException)]
 
 
+# BrightDataWebFetch: the request sent once more after a 502. It can start a paid read, as
+# the first can, so its failure is reported, not only the 502. Its time limit is what was
+# left of the call, so no number of seconds is given.
+
+RETRY_FAILED = (
+    "Could not read https://example.com after 2 tries (Bright Data replied to the first: "
+    "HTTP 502: Bad Gateway): on the second, {what}. "
+)
+RETRY_LOST = RETRY_FAILED + (
+    "Bright Data may already have read the page and billed for it, and its job id is not "
+    "known: reading the page again starts a new paid read. [{name}]"
+)
+RETRY_NOT_SENT = RETRY_FAILED + (
+    "The second try was not sent, so it was not billed: {check}, then read the page again. "
+    "[{name}]"
+)
+# No 502 has been captured from the Fetch API: this one is made up, as in
+# test_web_fetch_retry.py. Only its status matters to the tool.
+BAD_GATEWAY = (
+    b"HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/plain\r\nContent-Length: 11\r\n"
+    b"Connection: close\r\n\r\nBad Gateway"
+)
+READ = b'[{"markdown": "The page.", "input": {"url": "https://example.com"}}]'
+PAGE_READ = (
+    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n"
+    b"Connection: close\r\n\r\n%s" % (len(READ), READ)
+)
+# A proxy's answer to the CONNECT that opens the tunnel to Bright Data.
+TUNNEL_OPEN = b"HTTP/1.1 200 Connection established\r\n\r\n"
+
+
+class Clock:
+    """Stands in for the time module of the package: a wait takes no real time."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    monkeypatch.setattr(_utilities, "time", Clock())
+
+
+class Line:
+    """A connection that was opened. It keeps what is sent on it, and answers `replies`
+    in turn: the bytes of a reply, or an error raised when the reply is read. No socket
+    is opened."""
+
+    def __init__(self, *replies, certificate_refused=False):
+        self.replies = list(replies)
+        self.certificate_refused = certificate_refused
+        self.sent = []
+
+    def sendall(self, data):
+        self.sent.append(bytes(data))
+
+    def makefile(self, mode):
+        reply = self.replies.pop(0)
+        return io.BytesIO(reply) if isinstance(reply, bytes) else Unreadable(reply)
+
+    def settimeout(self, value):
+        pass
+
+    def setsockopt(self, *args):
+        pass
+
+    def close(self):
+        pass
+
+    def getpeercert(self, binary_form=False):
+        # urllib3 1.26 turns off the name check of ssl and makes its own with this.
+        return {"subjectAltName": (("DNS", "api.brightdata.com"),)}
+
+    def version(self):
+        return "TLSv1.3"
+
+
+class Unreadable(io.BytesIO):
+    """A reply that raises `error` when it is read."""
+
+    def __init__(self, error):
+        super().__init__()
+        self.error = error
+
+    def readline(self, *args):
+        raise self.error
+
+    def read(self, *args):
+        raise self.error
+
+
+# Settings that would send a request another way: through a proxy, or with other
+# certificates.
+NETWORK_SETTINGS = (
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "REQUESTS_CA_BUNDLE",
+    "CURL_CA_BUNDLE",
+)
+
+
+def read_after_a_502(monkeypatch, second, proxy=None):
+    """Reads PAGE with requests, urllib3 and http.client running as they do live. Only the
+    call that opens a connection and TLS are replaced: the handshake, and the loading of
+    the certificates it would check (a second per connection on Windows). The first
+    connection answers a 502; `second` makes the next one: an error raised while it is
+    opened, or a Line. Returns the reply, and each request for a page that was really
+    sent."""
+    for name in NETWORK_SETTINGS:
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+    if proxy:
+        monkeypatch.setenv("HTTPS_PROXY", proxy)
+    else:
+        # With no proxy setting at all, Windows uses the proxy set for the whole machine.
+        monkeypatch.setenv("NO_PROXY", "*")
+    first = Line(TUNNEL_OPEN, BAD_GATEWAY) if proxy else Line(BAD_GATEWAY)
+    makers = [lambda: first, second]
+    opened = []
+
+    def open_connection(*args, **kwargs):
+        made = makers.pop(0)()
+        if isinstance(made, BaseException):
+            raise made
+        opened.append(made)
+        return made
+
+    def handshake(line, **kwargs):
+        if line.certificate_refused:
+            raise unverified()
+        return line
+
+    with mock.patch("urllib3.util.connection.create_connection", side_effect=open_connection):
+        with mock.patch.object(ssl.SSLContext, "wrap_socket", side_effect=handshake):
+            with mock.patch.object(ssl.SSLContext, "load_verify_locations"):
+                reply = BrightDataWebFetch().invoke({"url": PAGE})
+    assert makers == []
+    sent = [data for line in opened for data in line.sent if data.startswith(b"POST ")]
+    return reply, sent
+
+
+def test_the_wire_carries_a_real_exchange(monkeypatch, clock):
+    # The second connection answers the page: what the tests below fake is enough for
+    # requests and urllib3 to read a reply.
+    reply, sent = read_after_a_502(monkeypatch, lambda: Line(PAGE_READ))
+
+    assert reply == "The page."
+    assert len(sent) == 2
+    assert all(data.startswith(b"POST /datasets/v3/scrape?") for data in sent)
+
+
+@pytest.mark.parametrize("kind", UNSENT)
+def test_a_retried_read_that_was_not_sent_was_not_billed(monkeypatch, clock, kind):
+    opens, proxy = OPENS[kind]
+    if kind == "certificate refused":
+        opens = functools.partial(Line, certificate_refused=True)
+    words, _, name, check = UNSENT[kind]
+
+    reply, sent = read_after_a_502(monkeypatch, opens, proxy)
+
+    what = words.replace("{seconds} seconds", "time")
+    assert reply == RETRY_NOT_SENT.format(what=what, check=check, name=name)
+    # Only the first request was sent.
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize(
+    "failure, what, name",
+    [
+        # The live failure.
+        (
+            ConnectionResetError(*RESET_BY_PEER),
+            "the connection to Bright Data was closed before the reply arrived",
+            "ConnectionError",
+        ),
+        (socket.timeout("timed out"), "Bright Data sent no reply in time", "ReadTimeout"),
+    ],
+)
+def test_a_retried_read_that_was_sent_and_broke_may_be_billed(
+    monkeypatch, clock, failure, what, name
+):
+    reply, sent = read_after_a_502(monkeypatch, lambda: Line(failure))
+
+    assert reply == RETRY_LOST.format(what=what, name=name)
+    # The second request was sent; no third one is.
+    assert len(sent) == 2
+
+
+# Failures that can come after the second request was sent. The mock takes both requests.
+SECOND_BROKE = {
+    "cut off": (cut_off, BROKE["cut off"][1], "ChunkedEncodingError"),
+    "TLS failed": (tls_failed, BROKE["TLS failed"][1], "SSLError"),
+    "proxy failed": (
+        proxy_failed,
+        "the proxy between this machine and Bright Data failed",
+        "ProxyError",
+    ),
+    "stalled": (stalled, "the connection to Bright Data failed", "ConnectionError"),
+    "undecodable": (
+        undecodable,
+        "the reply from Bright Data arrived but could not be decoded",
+        "ContentDecodingError",
+    ),
+}
+
+
+@pytest.mark.parametrize("broke", SECOND_BROKE)
+def test_a_retried_read_that_broke_otherwise_may_be_billed(rsps, clock, broke):
+    make, what, name = SECOND_BROKE[broke]
+    rsps.add(responses.POST, SCRAPE, body="Bad Gateway", status=502)
+    rsps.add(responses.POST, SCRAPE, body=make())
+
+    result = BrightDataWebFetch().invoke({"url": PAGE})
+
+    assert result == RETRY_LOST.format(what=what, name=name)
+    assert len(rsps.calls) == 2
+
+
+def test_a_developer_gets_the_retry_sentence_and_no_requests_error_behind_it(rsps, clock):
+    # The text of this failure holds the key and a customer id.
+    rsps.add(responses.POST, SCRAPE, body="Bad Gateway", status=502)
+    rsps.add(responses.POST, SCRAPE, body=proxy_failed())
+
+    with pytest.raises(ToolException) as error:
+        BrightDataWebFetch(handle_tool_error=False).invoke({"url": PAGE})
+
+    links = chain(error.value)
+    assert str(error.value) == RETRY_LOST.format(
+        what="the proxy between this machine and Bright Data failed", name="ProxyError"
+    )
+    assert not [link for link in links if isinstance(link, requests.RequestException)]
+    assert not [words for words in SECRETS for link in links if words in repr(link)]
+
+
 # BrightDataSERP. The tool does not send a search again after its connection broke.
 
 SEARCH_LOST = (
@@ -781,6 +1027,12 @@ def fetch(mocked, errors):
     return BrightDataWebFetch().invoke({"url": PAGE})
 
 
+def fetch_again(mocked, errors):
+    mocked.add(responses.POST, SCRAPE, body="Bad Gateway", status=502)
+    mocked.add(responses.POST, SCRAPE, body=errors[0])
+    return BrightDataWebFetch().invoke({"url": PAGE})
+
+
 def search(mocked, errors):
     mocked.add(responses.POST, REQUEST, body=errors[0])
     return BrightDataSERP().invoke({"query": "pizza"})
@@ -811,6 +1063,7 @@ def run_scraper(mocked, errors):
 
 PATHS = {
     "web fetch": fetch,
+    "web fetch, second try": fetch_again,
     "search": search,
     "search, second try": search_again,
     "search, zone creation": create_zone,

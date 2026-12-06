@@ -495,8 +495,9 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
     ) -> requests.Response:
         """Send the request once more after a 502, and return the reply to report.
 
-        That is the second reply. When the limit leaves no time for a second request, or
-        it gets no reply, it is the first one: the last thing Bright Data said.
+        That is the second reply. When the limit leaves no time for a second request, it
+        is the first one: the last thing Bright Data said. Raises ValueError when the
+        second request gets no reply: like the first, it may have started a paid read.
         """
         wait = _fetch_wait(failed)
         reply_in = min(FETCH_FIRST_REPLY, deadline - time.monotonic() - wait)
@@ -505,8 +506,8 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
         time.sleep(wait)
         try:
             return self._scrape(url, reply_in)
-        except requests.exceptions.RequestException:
-            return failed
+        except requests.exceptions.RequestException as error:
+            raise ValueError(_fetch_retry_broke(url, failed, error)) from None
 
     def _follow_snapshot(
         self, url: str, still_running: requests.Response, deadline: float, timeout: float
@@ -749,6 +750,28 @@ def _fetch_broke(url: str, error: requests.exceptions.RequestException, seconds:
         f"{failed}: {_network_failure(error, seconds=seconds)}. Bright Data may already have "
         "read the page and billed for it, and its job id is not known: reading the page again "
         f"starts a new paid read. [{name}]"
+    )
+
+
+def _fetch_retry_broke(
+    url: str, first: requests.Response, error: requests.exceptions.RequestException
+) -> str:
+    """The message for the request sent once more after a 502, when it got no reply. It
+    may have started a paid read as the first request can: its job id would have come in
+    that reply. Its time limit is what was left of the call, so no number is given."""
+    failed = (
+        f"Could not read {url} after 2 tries (Bright Data replied to the first: "
+        f"{_fetch_said(first)}): on the second, {_network_failure(error)}"
+    )
+    name = type(error).__name__
+    if _not_sent(error):
+        return (
+            f"{failed}. The second try was not sent, so it was not billed: "
+            f"{_what_to_check(error)}, then read the page again. [{name}]"
+        )
+    return (
+        f"{failed}. Bright Data may already have read the page and billed for it, and its job "
+        f"id is not known: reading the page again starts a new paid read. [{name}]"
     )
 
 
