@@ -8,7 +8,6 @@ import urllib.parse
 import warnings
 from typing import Any, Dict, List, Optional
 
-import aiohttp
 import requests
 from langchain_core._api import LangChainDeprecationWarning
 from langchain_core.tools import ToolException
@@ -36,8 +35,6 @@ SEARCH_TIMEOUT = 120
 ZONE_CREATE_TIMEOUT = 120
 ZONE_READY_TIMEOUT = 240
 ZONE_READY_POLL = 5
-# A request with no timeout can hang for ever.
-SCRAPER_TIMEOUT = 120
 
 # Only these two return structured results (measured 2026-11-26, 10 runs per engine).
 SEARCH_ENGINES = ("google", "bing")
@@ -103,7 +100,17 @@ _FETCH_ENDED = ("failed", "canceled", "cancelled")
 # A snapshot id goes into the address of the follow-up requests, so only plain ids are used.
 _SNAPSHOT_ID = re.compile(r"[A-Za-z0-9_-]+")
 
+# A search through a zone the account does not have. Bright Data answers it with a real
+# HTTP 403 whose whole body is the text below, and no x-brd-* header. First seen on
+# 2026-12-03, recorded on 2026-12-06 (tests/fixtures/serp-missing-zone.json). It is
+# "Unknown zone" in https://docs.brightdata.com/products/web-unlocker/error-codes
+_ZONE_NOT_FOUND_403 = "Access denied: zone_not_found"
+# The replies it sent for the same thing until 2026-12-02 (seen live on 2026-11-25):
+# HTTP 400 with this text, or HTTP 200 with an empty body and the error code client_10002.
 _ZONE_NOT_FOUND = re.compile(r'zone ".*" not found')
+# Any wording of "the zone was not found". A reply that says so in a shape not listed
+# above creates no zone: its error message points at the zone instead.
+_SAYS_ZONE_NOT_FOUND = re.compile(r'zone[ _]not[ _]found|zone ".*" not found', re.IGNORECASE)
 # How much of Bright Data's own text an error message carries. The longest reply seen
 # (a request validation error) is about 250 characters.
 _SAID_LIMIT = 600
@@ -187,8 +194,14 @@ def _error_reason(response: requests.Response) -> str:
 
 
 def _zone_missing(response: requests.Response) -> bool:
-    """Bright Data reports a missing zone as HTTP 400 text or as a header on an empty 200."""
+    """True for the replies Bright Data is known to send when the account has no such zone.
+
+    Only these lead to a request that creates the zone. Another HTTP 403, or other words
+    after "Access denied:", is not one of them.
+    """
     if _error_code(response) == "client_10002":
+        return True
+    if response.status_code == 403 and response.text.strip() == _ZONE_NOT_FOUND_403:
         return True
     return response.status_code >= 400 and bool(_ZONE_NOT_FOUND.search(response.text))
 
@@ -259,6 +272,7 @@ def _search_error(
     query: str,
     tries: int,
     first: Optional[requests.Response] = None,
+    zone: Optional[str] = None,
 ) -> str:
     """What failed, the reply Bright Data sent, and a next step.
 
@@ -267,7 +281,19 @@ def _search_error(
     """
     if len(query) > 100:
         query = query[:100] + "..."
-    if _is_rate_limit(response):
+    said = _reply(response)
+    if first is not None and _error_code(response) in _QUERY_BLOCKED_CODES:
+        # The second try met the block that the first failure set. The first reply is
+        # the reason the search failed, so it is shown too.
+        said = f"{_reply(first)}; and to the second try: {said}"
+    if zone and _SAYS_ZONE_NOT_FOUND.search(said):
+        # Bright Data's own text says the zone was not found, in a reply that
+        # _zone_missing does not act on. The next step is the one a refused creation gives.
+        next_step = (
+            f'Check the zone "{zone}" at https://brightdata.com/cp/zones: if it is '
+            f'missing, create a SERP API zone named "{zone}" there.'
+        )
+    elif _is_rate_limit(response):
         next_step = "Send fewer searches per minute, then try again."
     elif not _search_can_retry(response):
         next_step = (
@@ -278,11 +304,6 @@ def _search_error(
         wait = max(_blocked_for(response), SEARCH_RETRY_WAIT)
         next_step = f"You can search again after {wait} seconds, or reword the query."
     attempts = f"after {tries} tries" if tries > 1 else "and was not retried"
-    said = _reply(response)
-    if first is not None and _error_code(response) in _QUERY_BLOCKED_CODES:
-        # The second try met the block that the first failure set. The first reply is
-        # the reason the search failed, so it is shown too.
-        said = f"{_reply(first)}; and to the second try: {said}"
     return (
         f'{engine.capitalize()} search for "{query}" failed {attempts} '
         f"(Bright Data replied: {said}). {next_step}"
@@ -925,7 +946,9 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                 if not missing and not _search_failed(response):
                     return response.text
                 if not missing and _final_for_a_new_zone(response):
-                    raise ValueError(_search_error(response, search_engine, asked, sent))
+                    raise ValueError(
+                        _search_error(response, search_engine, asked, sent, zone=zone)
+                    )
                 if time.monotonic() >= deadline:
                     raise ValueError(
                         f'The search zone "{zone}" did not return results within '
@@ -948,9 +971,11 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             # A second try that gets no reply raises: its message names the first reply too.
             response = self._send_search(request_params, search_engine, asked, tries, first)
             if _search_failed(response):
-                raise ValueError(_search_error(response, search_engine, asked, tries, first))
+                raise ValueError(
+                    _search_error(response, search_engine, asked, tries, first, zone=zone)
+                )
         if _search_failed(response):
-            raise ValueError(_search_error(response, search_engine, asked, tries))
+            raise ValueError(_search_error(response, search_engine, asked, tries, zone=zone))
 
         return response.text
 
@@ -1017,132 +1042,3 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                 f'named "{zone}" there. Creating zones through the API is limited to keys '
                 "with the Admin or Ops role."
             )
-
-
-class BrightDataWebScraperAPIWrapper(BrightDataAPIWrapper):
-    """Wrapper for Bright Data Dataset API.
-    
-    This wrapper can be used to access Bright Data's structured datasets,
-    including product data, social media profiles, and more.
-    """
-
-    def get_dataset_data(
-        self,
-        dataset_id: str,
-        url: Optional[str] = None,
-        zipcode: Optional[str] = None,
-        additional_params: Optional[Dict[str, Any]] = None,
-        max_poll_attempts: int = 60,
-        poll_interval: int = 1,
-    ) -> Dict:
-        """Get structured data from a Bright Data Dataset.
-
-        Args:
-            dataset_id: The ID of the Bright Data Dataset to query
-            url: URL to extract data from (required for most datasets)
-            zipcode: Optional zipcode for location-specific data
-            additional_params: Any additional parameters to include in the request
-            max_poll_attempts: Maximum number of polling attempts (default: 60)
-            poll_interval: Seconds to wait between polls (default: 10)
-
-        Returns:
-            Dictionary containing the extracted structured data
-        """
-        request_data = {}
-
-        if url:
-            request_data["url"] = url
-
-        if zipcode:
-            request_data["zipcode"] = zipcode
-
-        if additional_params:
-            filtered_params = {k: v for k, v in additional_params.items() if v is not None and v != ""}
-            request_data.update(filtered_params)
-
-        response = requests.post(
-            f"{BRIGHTDATA_API_URL}/datasets/v3/scrape",
-            params={"dataset_id": dataset_id, "include_errors": "true"},
-            json=[request_data],
-            headers=self._get_headers(),
-            timeout=SCRAPER_TIMEOUT,
-        )
-
-        if response.status_code == 200:
-            return response.text
-
-        if response.status_code == 202:
-            response_data = response.json()
-            snapshot_id = response_data.get("snapshot_id")
-
-            if not snapshot_id:
-                raise ValueError(f"No snapshot_id in 202 response: {response.text}")
-
-            for attempt in range(max_poll_attempts):
-                time.sleep(poll_interval)
-
-                snapshot_response = requests.get(
-                    f"{BRIGHTDATA_API_URL}/datasets/v3/snapshot/{snapshot_id}",
-                    params={"format": "json"},
-                    headers=self._get_headers(),
-                    timeout=SCRAPER_TIMEOUT,
-                )
-
-                if snapshot_response.status_code == 200:
-                    return snapshot_response.text
-
-                if snapshot_response.status_code == 202:
-                    status_data = snapshot_response.json()
-                    status = status_data.get("status", "")
-                    if status in ["running", "building", "starting"]:
-                        continue
-                    continue
-
-                raise ValueError(
-                    f"Unexpected status {snapshot_response.status_code} while polling: {snapshot_response.text}"
-                )
-
-            raise ValueError(f"Timeout after {max_poll_attempts * poll_interval} seconds waiting for data")
-
-        error_message = f"Error {response.status_code}: {response.text}"
-        raise ValueError(error_message)
-    
-    async def get_dataset_data_async(
-        self,
-        dataset_id: str,
-        url: Optional[str] = None,
-        zipcode: Optional[str] = None,
-        additional_params: Optional[Dict[str, Any]] = None,
-    ) -> Dict:
-        """Get structured data from a Bright Data Dataset asynchronously.
-
-        Args:
-            dataset_id: The ID of the Bright Data Dataset to query
-            url: URL to extract data from (required for most datasets)
-            zipcode: Optional zipcode for location-specific data
-            additional_params: Any additional parameters to include in the request
-
-        Returns:
-            Dictionary containing the extracted structured data
-        """
-        request_data = {}
-
-        if url:
-            request_data["url"] = url
-
-        if zipcode:
-            request_data["zipcode"] = zipcode
-
-        if additional_params:
-            filtered_params = {k: v for k, v in additional_params.items() if v is not None and v != ""}
-            request_data.update(filtered_params)
-
-        async with aiohttp.ClientSession() as session:
-            async with session.post(
-                f"{BRIGHTDATA_API_URL}/datasets/v3/trigger",
-                params={"dataset_id": dataset_id, "include_errors": "true"},
-                json=[request_data],
-                headers=self._get_headers(),
-                timeout=aiohttp.ClientTimeout(total=SCRAPER_TIMEOUT),
-            ) as response:
-                return response
