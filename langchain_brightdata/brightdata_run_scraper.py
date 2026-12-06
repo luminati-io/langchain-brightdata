@@ -10,7 +10,14 @@ from langchain_core.callbacks import CallbackManagerForToolRun
 from langchain_core.tools import BaseTool
 from pydantic import BaseModel, Field, PrivateAttr
 
-from ._utilities import BRIGHTDATA_API_URL, BrightDataAPIWrapper, _fetch_said
+from ._utilities import (
+    BRIGHTDATA_API_URL,
+    BrightDataAPIWrapper,
+    _certificate_refused,
+    _fetch_said,
+    _network_failure,
+    _not_sent,
+)
 from .brightdata_search_scrapers import _loaded_fields, _loaded_inputs
 
 SCRAPE_URL = f"{BRIGHTDATA_API_URL}/datasets/v3/scrape"
@@ -608,19 +615,6 @@ class BrightDataRunScraper(BaseTool):
                 headers=headers,
                 timeout=RUN_TIMEOUT,
             )
-        except requests.exceptions.ConnectTimeout:
-            # Also a Timeout, so it comes first: no connection was made, so the request
-            # never left this machine.
-            raise ValueError(
-                f"Could not connect to Bright Data to run {handle} (ConnectTimeout). Nothing "
-                "was sent, so nothing was run."
-            ) from None
-        except requests.exceptions.Timeout:
-            raise ValueError(
-                f"Bright Data sent no reply to {handle} in {RUN_TIMEOUT} seconds. The job may "
-                "have started and may be billed, and its job_id is not known. The request "
-                "was not sent again. Sending it again can bill a second time."
-            ) from None
         # Raised while the request is built, before anything is sent. Both are
         # RequestExceptions, so they come before the network failures.
         except requests.exceptions.InvalidHeader:
@@ -634,10 +628,20 @@ class BrightDataRunScraper(BaseTool):
                 "nothing was run."
             ) from None
         except requests.exceptions.RequestException as e:
+            if _not_sent(e):
+                # No connection was made, here or at a proxy (a ConnectTimeout too), or a
+                # certificate was refused in the TLS handshake, which comes before the
+                # request is sent: nothing left this machine.
+                why = f": {_network_failure(e)}" if _certificate_refused(e) else ""
+                raise ValueError(
+                    f"Could not connect to Bright Data to run {handle}{why}. Nothing was "
+                    f"sent, so nothing was run. [{type(e).__name__}]"
+                ) from None
+            # The request was sent, or may have been, and got no reply (in time): Bright
+            # Data may have taken the job. Worded like a 5xx to this request.
             raise ValueError(
-                f"Could not reach Bright Data to run {handle} ({type(e).__name__}). If the "
-                "request did arrive, the job runs and is billed, and its job_id is not "
-                "known. The request was not sent again."
+                f"Could not run {handle}: {_network_failure(e, seconds=RUN_TIMEOUT)}. "
+                f"{_PAID_AGAIN} [{type(e).__name__}]"
             ) from None
 
         if response.status_code == 202:

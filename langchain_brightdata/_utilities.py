@@ -1,6 +1,7 @@
 """Utility for Bright Data API interactions."""
 import json
 import re
+import ssl
 import time
 import traceback
 import urllib.parse
@@ -12,6 +13,9 @@ from langchain_core._api import LangChainDeprecationWarning
 from langchain_core.tools import ToolException
 from langchain_core.utils import get_from_dict_or_env
 from pydantic import BaseModel, ConfigDict, SecretStr, TypeAdapter, ValidationError, model_validator
+from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, ProtocolError
+from urllib3.exceptions import ProxyError as UrllibProxyError
+from urllib3.exceptions import SSLError as UrllibSSLError
 
 BRIGHTDATA_API_URL = "https://api.brightdata.com"
 # What an API key that can be sent looks like, once the spaces and line breaks at its ends
@@ -438,11 +442,8 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
         first_reply = min(FETCH_FIRST_REPLY, timeout)
         try:
             response = self._scrape(url, first_reply)
-        except requests.exceptions.Timeout:
-            raise ValueError(
-                f"Could not read {url}: Bright Data sent no reply in "
-                f"{_seconds(first_reply)} seconds."
-            ) from None
+        except requests.exceptions.RequestException as error:
+            raise ValueError(_fetch_broke(url, error, first_reply)) from None
         if response.status_code == FETCH_RETRY_STATUS:
             response = self._scrape_again(url, response, deadline)
         if response.status_code == 202:
@@ -625,6 +626,194 @@ def _fetch_wait(response: requests.Response) -> float:
     return min(wait, FETCH_POLL_MAX)
 
 
+def _urllib3_reason(error: requests.exceptions.RequestException) -> Any:
+    """The urllib3 error behind a requests error: the reason of its MaxRetryError, and for
+    a proxy, the error behind the proxy's."""
+    reason = error.args[0] if error.args else None
+    if isinstance(reason, MaxRetryError):
+        reason = reason.reason
+    if isinstance(reason, UrllibProxyError):
+        reason = getattr(reason, "original_error", None)
+    return reason
+
+
+def _no_connection(error: requests.exceptions.RequestException) -> bool:
+    """True when no connection was made, so the request never left this machine.
+
+    requests documents a ConnectTimeout as safe to retry: it ends the attempt to connect.
+    urllib3 raises NameResolutionError, NewConnectionError and ConnectTimeoutError (the
+    first two are kinds of the third) only while it opens the connection, in the _new_conn
+    of HTTPConnection and of its SOCKS twin, and requests passes them on inside a
+    MaxRetryError: in a ConnectionError, or in a ProxyError when the connection not made
+    was the one to a proxy. urllib3's own Retry._is_connection_error makes the same test
+    for "the server did not receive the request" (urllib3 2.8.0).
+    """
+    if isinstance(error, requests.exceptions.ConnectTimeout):
+        return True
+    return isinstance(_urllib3_reason(error), ConnectTimeoutError)
+
+
+def _certificate_refused(error: requests.exceptions.RequestException) -> bool:
+    """True when a certificate could not be verified, so the request was not sent.
+
+    ssl raises SSLCertVerificationError in the TLS handshake, which urllib3 runs while it
+    opens the connection, before any byte of the request is sent, and urllib3 wraps it in
+    its SSLError. Only a TLS 1.2 renegotiation could check a certificate again later, and
+    the server just verified would have to fail that check. Any other TLS error can also
+    come while the request is sent or its reply read: urllib3 raises the same SSLError.
+    """
+    reason = _urllib3_reason(error)
+    if isinstance(reason, UrllibSSLError) and reason.args:
+        reason = reason.args[0]
+    return isinstance(reason, ssl.SSLCertVerificationError)
+
+
+def _not_sent(error: requests.exceptions.RequestException) -> bool:
+    """True when the request never left this machine, so nothing was billed."""
+    return _no_connection(error) or _certificate_refused(error)
+
+
+def _what_to_check(error: requests.exceptions.RequestException) -> str:
+    """What to check before a request that was not sent is tried again."""
+    if _certificate_refused(error):
+        return "check the certificates this machine trusts"
+    return "check the network connection"
+
+
+def _network_failure(
+    error: requests.exceptions.RequestException,
+    to: Optional[str] = "Bright Data",
+    seconds: Optional[float] = None,
+) -> str:
+    """What happened to a request that got no reply, in words that hold for its kind of
+    error: "no connection to Bright Data could be made" when none was made, "a certificate
+    could not be verified" when one was refused, or "the connection to Bright Data was
+    closed before the reply arrived" for urllib3's "Connection aborted.", which comes only
+    after a connection was made. `to` is where the request went (None leaves it out), and
+    `seconds` is its time limit.
+
+    Python's own text of the error is never used. It is written for programmers, as in
+    "('Connection aborted.', ConnectionResetError(10054, ...))", and it can repeat the
+    address of the request.
+    """
+    there = f" to {to}" if to else ""
+    within = f"in {_seconds(seconds)} seconds" if seconds is not None else "in time"
+    if _certificate_refused(error):
+        return "a certificate could not be verified"
+    if _no_connection(error):
+        if isinstance(error, requests.exceptions.ProxyError):
+            between = f" between this machine and {to}" if to else ""
+            return f"no connection to the proxy{between} could be made"
+        if isinstance(error, requests.exceptions.ConnectTimeout):
+            return f"no connection{there} could be made {within}"
+        return f"no connection{there} could be made"
+    # The order matters: ProxyError and SSLError are ConnectionErrors.
+    if isinstance(error, requests.exceptions.ProxyError):
+        return f"the proxy between this machine and {to} failed" if to else "the proxy failed"
+    if isinstance(error, requests.exceptions.SSLError):
+        return f"the secure connection{there} failed"
+    if isinstance(error, requests.exceptions.Timeout):
+        return f"{to} sent no reply {within}" if to else f"no reply came {within}"
+    if isinstance(error, requests.exceptions.ChunkedEncodingError):
+        return f"the connection{there} was closed while the reply was arriving"
+    if isinstance(error, requests.exceptions.ContentDecodingError):
+        source = f" from {to}" if to else ""
+        return f"the reply{source} arrived but could not be decoded"
+    if isinstance(error, requests.exceptions.ConnectionError):
+        # urllib3's "Connection aborted.": a reset or a close after the connection was made.
+        if error.args and isinstance(error.args[0], ProtocolError):
+            return f"the connection{there} was closed before the reply arrived"
+        return f"the connection{there} failed"
+    return f"the request{there} failed"
+
+
+def _fetch_broke(url: str, error: requests.exceptions.RequestException, seconds: float) -> str:
+    """The message for the request that starts a read when it got no reply. The job id of
+    the read is not known then: the Fetch API sends it in that reply."""
+    failed = f"Could not read {url}"
+    name = type(error).__name__
+    if _not_sent(error):
+        return (
+            f"{failed}: {_network_failure(error, seconds=seconds)}. Nothing was sent, so "
+            f"nothing was billed: {_what_to_check(error)}, then read the page again. [{name}]"
+        )
+    if isinstance(error, requests.exceptions.InvalidHeader):
+        # Raised while the request is built: nothing left this machine.
+        return (
+            f"{failed}: a header of the request cannot be sent, so nothing was sent. Check "
+            "the Bright Data API key."
+        )
+    # The request was sent, or may have been (it was, when no reply came in time): Bright
+    # Data may have read the page.
+    return (
+        f"{failed}: {_network_failure(error, seconds=seconds)}. Bright Data may already have "
+        "read the page and billed for it, and its job id is not known: reading the page again "
+        f"starts a new paid read. [{name}]"
+    )
+
+
+def _search_broke(
+    error: requests.exceptions.RequestException,
+    engine: str,
+    query: str,
+    tries: int,
+    first: Optional[requests.Response] = None,
+) -> str:
+    """What failed, what happened, whether the search was sent again, and what searching
+    again costs: the message for a search whose request got no reply. `first` is the
+    failed reply of the first try when the request that got none was the second."""
+    if len(query) > 100:
+        query = query[:100] + "..."
+    search = f'{engine.capitalize()} search for "{query}" failed'
+    if isinstance(error, requests.exceptions.InvalidHeader):
+        # Raised while the request is built: nothing left this machine.
+        return (
+            f"{search}: a header of the request cannot be sent, so nothing was sent. Check "
+            "the Bright Data API key."
+        )
+    attempts = f"after {tries} tries" if tries > 1 else "and was not retried"
+    what = _network_failure(error, seconds=SEARCH_TIMEOUT)
+    if first is not None:
+        # The first reply says nothing about billing, so the words on billing are the
+        # second try's.
+        attempts += f" (Bright Data replied to the first: {_reply(first)})"
+        what = f"on the second, {what}"
+    if not _not_sent(error):
+        cost = (
+            "Bright Data may already have run the search and billed for it: searching again "
+            "can bill a second time."
+        )
+    elif tries == 1:
+        cost = (
+            f"Nothing was sent, so nothing was billed: {_what_to_check(error)}, then search "
+            "again."
+        )
+    else:
+        cost = (
+            "The last try was not sent, so it was not billed: "
+            f"{_what_to_check(error)}, then search again."
+        )
+    return f"{search} {attempts}: {what}. {cost} [{type(error).__name__}]"
+
+
+def _zone_request_broke(zone: Optional[str], error: requests.exceptions.RequestException) -> str:
+    """The message for a request to create a search zone that got no reply. No search is
+    sent after it while it is not known whether the zone exists. The one search sent got
+    Bright Data's answer that the zone is missing, so it did not run."""
+    what = _network_failure(error, seconds=ZONE_CREATE_TIMEOUT)
+    if _not_sent(error):
+        made = f"{what}, so the zone was not created"
+        next_step = f"{_what_to_check(error)}, then try it again"
+    else:
+        made = f"{what}. The zone may have been created"
+        next_step = "try it again in a minute"
+    return (
+        f'Bright Data did not find the search zone "{zone}", and the request to create it '
+        f"failed: {made}. The search was sent once and Bright Data did not run it: "
+        f"{next_step}. [{type(error).__name__}]"
+    )
+
+
 class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
     """Wrapper for Bright Data SERP API."""
 
@@ -738,7 +927,7 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
 
         request_params = {k: v for k, v in request_params.items() if v is not None}
 
-        response = self._send_search(request_params)
+        response = self._send_search(request_params, search_engine, asked)
         if _zone_missing(response):
             # A new account has no SERP API zone. Create it, then search until it answers:
             # a zone made through the API can report "not found" for a couple of minutes.
@@ -748,7 +937,7 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             # waiting cannot fix (bad key, rate limit), or at the deadline.
             sent = 1
             while True:
-                response = self._send_search(request_params)
+                response = self._send_search(request_params, search_engine, asked, sent + 1)
                 sent += 1
                 missing = _zone_missing(response)
                 # A zone that is still warming up can also answer 200 with an empty body,
@@ -778,11 +967,8 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             time.sleep(SEARCH_RETRY_WAIT)
             tries = 2
             first = response
-            try:
-                response = self._send_search(request_params)
-            except ValueError:
-                # The second try got no reply at all: report the reason from the first.
-                pass
+            # A second try that gets no reply raises: its message names the first reply too.
+            response = self._send_search(request_params, search_engine, asked, tries, first)
             if _search_failed(response):
                 raise ValueError(
                     _search_error(response, search_engine, asked, tries, first, zone=zone)
@@ -792,7 +978,17 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
 
         return response.text
 
-    def _send_search(self, request_params: Dict[str, Any]) -> requests.Response:
+    def _send_search(
+        self,
+        request_params: Dict[str, Any],
+        engine: str,
+        query: str,
+        tries: int = 1,
+        first: Optional[requests.Response] = None,
+    ) -> requests.Response:
+        """Send the search once. `tries` counts the searches sent for this call, this one
+        included, and `first` is the failed reply of the first try when this is the second:
+        a message about a request that got no reply says both."""
         try:
             return requests.post(
                 f"{BRIGHTDATA_API_URL}/request",
@@ -800,16 +996,10 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                 headers=self._get_headers(),
                 timeout=SEARCH_TIMEOUT,
             )
-        except requests.exceptions.Timeout:
-            raise ValueError(
-                f"The search got no reply from Bright Data in {SEARCH_TIMEOUT} seconds. "
-                "Try the search again."
-            ) from None
-        except requests.exceptions.ConnectionError as error:
-            raise ValueError(
-                f"Could not reach Bright Data ({type(error).__name__}). "
-                "Check the network connection, then try the search again."
-            ) from None
+        except requests.exceptions.RequestException as error:
+            # A Timeout too. A ConnectTimeout sent nothing; a search that got no reply in
+            # time was sent, and may have been run and billed. The message says which.
+            raise ValueError(_search_broke(error, engine, query, tries, first)) from None
 
     def _create_serp_zone(self, zone: Optional[str]) -> None:
         """Create a SERP API zone in the account. The caller waits until it answers."""
@@ -823,9 +1013,14 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
                 headers=self._get_headers(),
                 timeout=ZONE_CREATE_TIMEOUT,
             )
-        except requests.exceptions.Timeout:
-            # Bright Data goes on creating the zone after the client gives up.
-            return
+        except requests.exceptions.Timeout as error:
+            if not _no_connection(error):
+                # Bright Data goes on creating the zone after the client gives up.
+                return
+            # A ConnectTimeout: the request never left, so no zone is being created.
+            raise ValueError(_zone_request_broke(zone, error)) from None
+        except requests.exceptions.RequestException as error:
+            raise ValueError(_zone_request_broke(zone, error)) from None
         if response.status_code not in (200, 201):
             reply = response.text.strip()
             if len(reply) > _SAID_LIMIT:
