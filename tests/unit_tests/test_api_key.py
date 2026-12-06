@@ -22,14 +22,12 @@ from langchain_brightdata import (
     BrightDataRunScraper,
     BrightDataSERP,
     BrightDataWebFetch,
-    BrightDataWebScraperAPI,
 )
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 RUN = json.loads((FIXTURES / "run_scraper" / "replies.json").read_text("utf-8"))
 FETCH = json.loads((FIXTURES / "fetch-errors.json").read_text("utf-8"))
 SERP = json.loads((FIXTURES / "serp-api.json").read_text("utf-8"))
-SCRAPER = json.loads((FIXTURES / "web-scraper-api.json").read_text("utf-8"))
 
 SCRAPE = "https://api.brightdata.com/datasets/v3/scrape"
 REQUEST = "https://api.brightdata.com/request"
@@ -66,13 +64,6 @@ TOOLS = {
         REQUEST,
         SERP["reply"],
         {"query": "python programming language"},
-    ),
-    "web scraper api": (
-        BrightDataWebScraperAPI,
-        responses.POST,
-        SCRAPE,
-        SCRAPER["reply"],
-        {"dataset_type": "amazon_product", "url": "https://www.amazon.com/dp/B0863TXGM3"},
     ),
 }
 

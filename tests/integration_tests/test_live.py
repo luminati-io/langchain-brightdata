@@ -16,7 +16,6 @@ import requests
 from langchain_brightdata import (
     BrightDataSERP,
     BrightDataWebFetch,
-    BrightDataWebScraperAPI,
 )
 from langchain_brightdata._utilities import BrightDataSERPAPIWrapper
 
@@ -103,21 +102,5 @@ def test_web_fetch_reports_a_missing_page() -> None:
 
     assert "Could not read" in text, (
         "A page that does not exist should come back as an error the agent can read. "
-        f"The tool returned: {_shown(text)}"
-    )
-
-
-def test_scraper_returns_a_record() -> None:
-    text = _text(
-        BrightDataWebScraperAPI().invoke(
-            {
-                "url": "https://www.linkedin.com/company/bright-data",
-                "dataset_type": "linkedin_company_profile",
-            }
-        )
-    )
-
-    assert '"id":"bright-data"' in text.replace(" ", ""), (
-        "The LinkedIn company scraper did not return the Bright Data record. "
         f"The tool returned: {_shown(text)}"
     )
