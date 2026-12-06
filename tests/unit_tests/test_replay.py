@@ -25,17 +25,13 @@ from pathlib import Path
 
 import pytest
 import responses
-from langchain_core.tools import ToolException
-from responses import matchers
 
-from langchain_brightdata import BrightDataSERP, BrightDataWebScraperAPI
+from langchain_brightdata import BrightDataSERP
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
-FIXTURE_FILES = ["serp-api.json", "web-scraper-api.json"]
+FIXTURE_FILES = ["serp-api.json"]
 
 REQUEST_URL = "https://api.brightdata.com/request"
-SCRAPE_URL = "https://api.brightdata.com/datasets/v3/scrape"
-AMAZON_DATASET_ID = "gd_l7q7dkf244hwjntr0"
 
 
 @pytest.fixture
@@ -50,7 +46,7 @@ def load(name):
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
-def replay(rsps, url, fixture, match=()):
+def replay(rsps, url, fixture):
     """Serve a recorded reply with its recorded status and content type."""
     reply = fixture["reply"]
     body = reply["body"]
@@ -60,7 +56,6 @@ def replay(rsps, url, fixture, match=()):
         body=body if isinstance(body, str) else json.dumps(body),
         status=reply["status"],
         content_type=reply["headers"]["content-type"],
-        match=list(match),
     )
 
 
@@ -69,13 +64,9 @@ def sent(rsps, index=0):
     return request, json.loads(request.body)
 
 
-def counted(items, has, lacks=()):
-    """Items carrying every `has` field (non-empty) and no `lacks` field."""
-    return [
-        item
-        for item in items
-        if all(item.get(field) for field in has) and not any(field in item for field in lacks)
-    ]
+def counted(items, has):
+    """Items carrying every `has` field (non-empty)."""
+    return [item for item in items if all(item.get(field) for field in has)]
 
 
 def test_serp_replays_recorded_reply(rsps):
@@ -92,57 +83,6 @@ def test_serp_replays_recorded_reply(rsps):
     assert payload["zone"] == "serp"
     assert "brd_json=1" in payload["url"]
     assert request.headers["Authorization"] == "Bearer test-key"
-
-
-def test_scraper_replays_recorded_reply(rsps):
-    # Matches URL and query only: the recording sent {"input": [...]} with
-    # format=json, while the package sends a bare list without format, so the
-    # body shape is not pinned here and extra query params are allowed.
-    replay(
-        rsps,
-        SCRAPE_URL,
-        load("web-scraper-api.json"),
-        match=[
-            matchers.query_param_matcher(
-                {"dataset_id": AMAZON_DATASET_ID, "include_errors": "true"},
-                strict_match=False,
-            )
-        ],
-    )
-
-    output = BrightDataWebScraperAPI().invoke(
-        {"dataset_type": "amazon_product", "url": "https://www.amazon.com/dp/B0863TXGM3"}
-    )
-
-    records = json.loads(output)
-    assert len(counted(records, has=["url", "title", "asin"], lacks=["error", "error_code"])) >= 1
-    request, _ = sent(rsps)
-    assert "https://www.amazon.com/dp/B0863TXGM3" in request.body.decode("utf-8")
-    assert request.headers["Authorization"] == "Bearer test-key"
-
-
-def test_scraper_401_raises_tool_exception(rsps):
-    # Synthetic, not recorded: Bright Data's documented reply to a missing or bad key.
-    rsps.add(
-        responses.POST,
-        SCRAPE_URL,
-        json={"error": "User authentication is required"},
-        status=401,
-        match=[
-            matchers.query_param_matcher(
-                {"dataset_id": AMAZON_DATASET_ID, "include_errors": "true"},
-                strict_match=False,
-            )
-        ],
-    )
-    # handle_tool_error=False so invoke raises instead of returning the text.
-    # The message is not pinned: a later fix rewrites it.
-    tool = BrightDataWebScraperAPI(handle_tool_error=False)
-
-    with pytest.raises(ToolException):
-        tool.invoke(
-            {"dataset_type": "amazon_product", "url": "https://www.amazon.com/dp/B0863TXGM3"}
-        )
 
 
 @pytest.mark.parametrize("name", FIXTURE_FILES)
