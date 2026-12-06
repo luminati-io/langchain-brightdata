@@ -78,7 +78,4 @@ def test_tool_contract_matches_snapshot() -> None:
         assert now == then, f"tool {name}"
         assert list(now["args"]) == list(then["args"]), f"tool {name}: arg order"
     assert current["dataset_types"] == expected["dataset_types"]
-    # Known bug: youtube_videos has the same dataset id as booking_hotel_listings
-    # (gd_m5mbdl081229ln6t4a). The snapshot records it as it is today; unit F4
-    # fixes the id and updates the snapshot.
     assert current["dataset_ids"] == expected["dataset_ids"]
