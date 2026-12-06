@@ -1,6 +1,7 @@
 """Utility for Bright Data API interactions."""
 import json
 import re
+import ssl
 import time
 import traceback
 import urllib.parse
@@ -15,6 +16,7 @@ from langchain_core.utils import get_from_dict_or_env
 from pydantic import BaseModel, ConfigDict, SecretStr, TypeAdapter, ValidationError, model_validator
 from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, ProtocolError
 from urllib3.exceptions import ProxyError as UrllibProxyError
+from urllib3.exceptions import SSLError as UrllibSSLError
 
 BRIGHTDATA_API_URL = "https://api.brightdata.com"
 # What an API key that can be sent looks like, once the spaces and line breaks at its ends
@@ -603,26 +605,58 @@ def _fetch_wait(response: requests.Response) -> float:
     return min(wait, FETCH_POLL_MAX)
 
 
-def _no_connection(error: requests.exceptions.RequestException) -> bool:
-    """True when no connection was made, so the request never left this machine.
-
-    requests documents a ConnectTimeout as safe to retry: it ends the attempt to connect.
-    urllib3 raises NameResolutionError, NewConnectionError and ConnectTimeoutError (the
-    first two are kinds of the third) only while it opens the connection, in
-    HTTPConnection._new_conn, and requests passes them on inside a MaxRetryError: in a
-    ConnectionError, or in a ProxyError when the connection not made was the one to a
-    proxy. Any other error can come after the request was sent. An SSLError, for one, is
-    raised alike for a failed TLS handshake and for a TLS error while the request is sent
-    or its reply read (urllib3 2.8.0, HTTPConnectionPool.urlopen).
-    """
-    if isinstance(error, requests.exceptions.ConnectTimeout):
-        return True
+def _urllib3_reason(error: requests.exceptions.RequestException) -> Any:
+    """The urllib3 error behind a requests error: the reason of its MaxRetryError, and for
+    a proxy, the error behind the proxy's."""
     reason = error.args[0] if error.args else None
     if isinstance(reason, MaxRetryError):
         reason = reason.reason
     if isinstance(reason, UrllibProxyError):
         reason = getattr(reason, "original_error", None)
-    return isinstance(reason, ConnectTimeoutError)
+    return reason
+
+
+def _no_connection(error: requests.exceptions.RequestException) -> bool:
+    """True when no connection was made, so the request never left this machine.
+
+    requests documents a ConnectTimeout as safe to retry: it ends the attempt to connect.
+    urllib3 raises NameResolutionError, NewConnectionError and ConnectTimeoutError (the
+    first two are kinds of the third) only while it opens the connection, in the _new_conn
+    of HTTPConnection and of its SOCKS twin, and requests passes them on inside a
+    MaxRetryError: in a ConnectionError, or in a ProxyError when the connection not made
+    was the one to a proxy. urllib3's own Retry._is_connection_error makes the same test
+    for "the server did not receive the request" (urllib3 2.8.0).
+    """
+    if isinstance(error, requests.exceptions.ConnectTimeout):
+        return True
+    return isinstance(_urllib3_reason(error), ConnectTimeoutError)
+
+
+def _certificate_refused(error: requests.exceptions.RequestException) -> bool:
+    """True when a certificate could not be verified, so the request was not sent.
+
+    ssl raises SSLCertVerificationError in the TLS handshake, which urllib3 runs while it
+    opens the connection, before any byte of the request is sent, and urllib3 wraps it in
+    its SSLError. Only a TLS 1.2 renegotiation could check a certificate again later, and
+    the server just verified would have to fail that check. Any other TLS error can also
+    come while the request is sent or its reply read: urllib3 raises the same SSLError.
+    """
+    reason = _urllib3_reason(error)
+    if isinstance(reason, UrllibSSLError) and reason.args:
+        reason = reason.args[0]
+    return isinstance(reason, ssl.SSLCertVerificationError)
+
+
+def _not_sent(error: requests.exceptions.RequestException) -> bool:
+    """True when the request never left this machine, so nothing was billed."""
+    return _no_connection(error) or _certificate_refused(error)
+
+
+def _what_to_check(error: requests.exceptions.RequestException) -> str:
+    """What to check before a request that was not sent is tried again."""
+    if _certificate_refused(error):
+        return "check the certificates this machine trusts"
+    return "check the network connection"
 
 
 def _network_failure(
@@ -631,10 +665,11 @@ def _network_failure(
     seconds: Optional[float] = None,
 ) -> str:
     """What happened to a request that got no reply, in words that hold for its kind of
-    error: "no connection to Bright Data could be made" when none was made, or "the
-    connection to Bright Data was closed before the reply arrived" for urllib3's
-    "Connection aborted.", which comes only after a connection was made. `to` is where the
-    request went (None leaves it out), and `seconds` is its time limit.
+    error: "no connection to Bright Data could be made" when none was made, "a certificate
+    could not be verified" when one was refused, or "the connection to Bright Data was
+    closed before the reply arrived" for urllib3's "Connection aborted.", which comes only
+    after a connection was made. `to` is where the request went (None leaves it out), and
+    `seconds` is its time limit.
 
     Python's own text of the error is never used. It is written for programmers, as in
     "('Connection aborted.', ConnectionResetError(10054, ...))", and it can repeat the
@@ -642,6 +677,8 @@ def _network_failure(
     """
     there = f" to {to}" if to else ""
     within = f"in {_seconds(seconds)} seconds" if seconds is not None else "in time"
+    if _certificate_refused(error):
+        return "a certificate could not be verified"
     if _no_connection(error):
         if isinstance(error, requests.exceptions.ProxyError):
             between = f" between this machine and {to}" if to else ""
@@ -674,11 +711,10 @@ def _fetch_broke(url: str, error: requests.exceptions.RequestException, seconds:
     the read is not known then: the Fetch API sends it in that reply."""
     failed = f"Could not read {url}"
     name = type(error).__name__
-    if _no_connection(error):
+    if _not_sent(error):
         return (
             f"{failed}: {_network_failure(error, seconds=seconds)}. Nothing was sent, so "
-            "nothing was billed: check the network connection, then read the page again. "
-            f"[{name}]"
+            f"nothing was billed: {_what_to_check(error)}, then read the page again. [{name}]"
         )
     if isinstance(error, requests.exceptions.Timeout):
         return f"{failed}: Bright Data sent no reply in {_seconds(seconds)} seconds."
@@ -722,20 +758,20 @@ def _search_broke(
         # second try's.
         attempts += f" (Bright Data replied to the first: {_reply(first)})"
         what = f"on the second, {what}"
-    if not _no_connection(error):
+    if not _not_sent(error):
         cost = (
             "Bright Data may already have run the search and billed for it: searching again "
             "can bill a second time."
         )
     elif tries == 1:
         cost = (
-            "Nothing was sent, so nothing was billed: check the network connection, then "
-            "search again."
+            f"Nothing was sent, so nothing was billed: {_what_to_check(error)}, then search "
+            "again."
         )
     else:
         cost = (
-            "The last try was not sent, so it was not billed: check the network connection, "
-            "then search again."
+            "The last try was not sent, so it was not billed: "
+            f"{_what_to_check(error)}, then search again."
         )
     return f"{search} {attempts}: {what}. {cost} [{type(error).__name__}]"
 
@@ -745,9 +781,9 @@ def _zone_request_broke(zone: Optional[str], error: requests.exceptions.RequestE
     sent after it while it is not known whether the zone exists. The one search sent got
     Bright Data's answer that the zone is missing, so it did not run."""
     what = _network_failure(error, seconds=ZONE_CREATE_TIMEOUT)
-    if _no_connection(error):
+    if _not_sent(error):
         made = f"{what}, so the zone was not created"
-        next_step = "check the network connection, then try it again"
+        next_step = f"{_what_to_check(error)}, then try it again"
     else:
         made = f"{what}. The zone may have been created"
         next_step = "try it again in a minute"

@@ -13,9 +13,10 @@ from pydantic import BaseModel, Field, PrivateAttr
 from ._utilities import (
     BRIGHTDATA_API_URL,
     BrightDataAPIWrapper,
+    _certificate_refused,
     _fetch_said,
     _network_failure,
-    _no_connection,
+    _not_sent,
 )
 from .brightdata_search_scrapers import _loaded_fields, _loaded_inputs
 
@@ -640,12 +641,14 @@ class BrightDataRunScraper(BaseTool):
                 "nothing was run."
             ) from None
         except requests.exceptions.RequestException as e:
-            if _no_connection(e):
+            if _not_sent(e):
                 # The name did not resolve, or the connection was refused, here or at a
-                # proxy: no connection was made, as with the ConnectTimeout above.
+                # proxy, as with the ConnectTimeout above; or a certificate was refused in
+                # the TLS handshake, which comes before the request is sent.
+                why = f": {_network_failure(e)}" if _certificate_refused(e) else ""
                 raise ValueError(
-                    f"Could not connect to Bright Data to run {handle} ({type(e).__name__}). "
-                    "Nothing was sent, so nothing was run."
+                    f"Could not connect to Bright Data to run {handle}{why} "
+                    f"({type(e).__name__}). Nothing was sent, so nothing was run."
                 ) from None
             # The connection broke, perhaps after Bright Data took the job: worded like a
             # 5xx to this request.
