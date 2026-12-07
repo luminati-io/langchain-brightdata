@@ -74,6 +74,8 @@ def empty_inputs():
     for blank in BLANKS:
         yield BrightDataSERP, {"query": blank}, NO_QUERY
         yield BrightDataWebFetch, {"url": blank}, NO_URL
+        # start asks for a later part of the page: an empty url is refused all the same.
+        yield BrightDataWebFetch, {"url": blank, "start": 5}, NO_URL
         yield BrightDataSearchScrapers, {"query": blank}, NO_KEYWORDS
         yield BrightDataRunScraper, {"scraper": blank, "params": PRODUCT}, NOTHING_TO_RUN
         yield BrightDataRunScraper, {"scraper": WALMART, "params": {"url": blank}}, NO_VALUE
@@ -151,6 +153,25 @@ def test_an_async_call_is_refused_too(rsps, tool_class, args, refusal):
 
     assert sent(rsps) == []
     assert reply == refusal
+
+
+# A tool takes its main input as plain text too, with no dict around it: tool.invoke("pizza").
+# Empty, it gets the same sentence. BrightDataRunScraper takes plain text as the scraper.
+PLAIN_TEXT_REFUSALS = {
+    BrightDataSERP: NO_QUERY,
+    BrightDataWebFetch: NO_URL,
+    BrightDataSearchScrapers: NO_KEYWORDS,
+    BrightDataRunScraper: NOTHING_TO_RUN,
+}
+
+
+@pytest.mark.parametrize("blank", BLANKS, ids=repr)
+@pytest.mark.parametrize("tool_class", PLAIN_TEXT_REFUSALS)
+def test_an_empty_input_given_as_plain_text_is_refused_too(rsps, tool_class, blank):
+    reply = tool_class().invoke(blank)
+
+    assert sent(rsps) == []
+    assert reply == PLAIN_TEXT_REFUSALS[tool_class]
 
 
 # The wrappers are public too. A developer who calls one gets the same sentence, raised.
