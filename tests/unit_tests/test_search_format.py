@@ -97,7 +97,7 @@ def test_a_parsed_search_names_json_in_its_request(rsps, engine):
 
     (body,) = searches(rsps)
     assert body["data_format"] == "json"
-    # brd_json=1 stays in the address: Bright Data's own MCP server sends both.
+    # brd_json=1 stays in the address, as it was.
     assert "brd_json=1" in body["url"]
 
 

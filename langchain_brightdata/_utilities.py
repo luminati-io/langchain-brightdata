@@ -81,11 +81,13 @@ _EMPTY_QUERY = "query is empty. Give the words to search for. Nothing was sent."
 # What a parsed search asks for in the body of its request, next to brd_json=1 in the
 # address. A zone has a "Default response format" in Bright Data's control panel, and
 # https://docs.brightdata.com/products/serp-api/features says brd_json overrides it.
-# Measured 2026-12-07 on a zone set to Markdown: with brd_json=1 alone the reply was a
+# Measured 2026-12-07 on one zone set to Markdown: with brd_json=1 alone the reply was a
 # parsed page with no results in it, for Google and for Bing. With this field as well the
-# full results came back, and a zone with the usual setting answered as before. "json" is
-# the value that page gives for the full parsed page (x-unblock-data-format). Bright Data's
-# own MCP server names the format in the body of every search request too.
+# full results came back, and one zone with the usual setting answered as before.
+# "json" is the value that page gives for the full parsed page in the header
+# x-unblock-data-format. For this body field the API reference lists only "markdown" and
+# "screenshot", so "json" here rests on the measurement. Bright Data's own MCP server
+# names a format in the body of every search request too ("parsed_light" or "markdown").
 SEARCH_DATA_FORMAT = "json"
 
 # The Fetch API: one page per call, no zone. Tool format -> field in the reply.

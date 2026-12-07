@@ -330,7 +330,8 @@ class BrightDataSERP(BaseTool):
       in the same shape. ``"full"`` returns Bright Data's whole parsed page, unchanged: it
       can be over a million characters for a shopping search. (``response_format`` is
       LangChain's own setting of every tool, and is left as LangChain defines it.)
-    - ``parse_results``: ``False`` returns the raw HTML page instead of parsed results.
+    - ``parse_results``: ``False`` returns the raw page instead of parsed results: HTML,
+      unless the zone is set to return another format.
     - ``zone``: the SERP API zone to search through.
     """
 
