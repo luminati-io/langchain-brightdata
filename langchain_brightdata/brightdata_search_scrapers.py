@@ -41,6 +41,11 @@ NO_MATCH_NOTE = (
     "No scraper matched. Try 1 to 3 simple keywords, such as the site name "
     '(for example "amazon" or "linkedin profiles").'
 )
+# An empty query matches nothing, so it is refused before the catalogue is asked for.
+EMPTY_QUERY = (
+    "query is empty. Give 1 to 3 simple keywords, such as the site name (for example "
+    '"amazon" or "linkedin profiles"). Nothing was sent.'
+)
 
 # The full catalogue that a BrightDataSearchScrapers in this process loaded last: dataset
 # id -> its methods, and when it was loaded. It is the same object the search tool holds,
@@ -422,6 +427,8 @@ class BrightDataSearchScrapers(BaseTool):
         run_manager: Optional[CallbackManagerForToolRun] = None,
     ) -> str:
         """Find the scrapers that fit `query`."""
+        if not isinstance(query, str) or not query.strip():
+            raise ToolException(EMPTY_QUERY)
         hits = []
         # Dataset id of each hit, in the same order. The notes name scrapers by it.
         ids = []
