@@ -58,6 +58,7 @@ def test_bing_also_asks_bright_data_for_a_proxy_in_that_country(rsps):
         "zone": "serp",
         "url": "https://www.bing.com/search?q=pizza&cc=de&setLang=en&brd_json=1",
         "format": "raw",
+        "data_format": "json",
         "country": "de",
     }
 
