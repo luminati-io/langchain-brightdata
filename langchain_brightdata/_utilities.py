@@ -75,10 +75,18 @@ _COUNTRY = re.compile(r"[A-Za-z]{2}")
 _LANGUAGE = re.compile(r"[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,4})?")
 # Device -> brd_mobile value. None and "desktop" send nothing.
 _DEVICES = {"mobile": "1", "ios": "ios", "android": "android"}
+# An empty query still makes an address Bright Data accepts ("...search?q="), so the
+# search would be sent, and may be billed. It is refused before any request.
+_EMPTY_QUERY = "query is empty. Give the words to search for. Nothing was sent."
 
 # The Fetch API: one page per call, no zone. Tool format -> field in the reply.
 FETCH_DATASET_ID = "gd_m6gjtfmeh43we6cqc"
 FETCH_FIELDS = {"markdown": "markdown", "text": "html2text", "html": "page_html"}
+# An empty URL names no page. It is refused before any request: the Fetch API is paid.
+_EMPTY_URL = (
+    "url is empty. Give the full URL of the page to read, such as https://example.com. "
+    "Nothing was sent."
+)
 # Seconds. The Fetch API holds a request for about one minute. Then it answers 202 with a
 # snapshot id and goes on reading the page:
 # https://docs.brightdata.com/api-reference/scrapers/synchronous-requests
@@ -434,6 +442,8 @@ class BrightDataWebFetchAPIWrapper(BrightDataAPIWrapper):
         Waits up to `timeout` seconds in all. Raises ValueError with what went wrong
         when the page cannot be read.
         """
+        if not isinstance(url, str) or not url.strip():
+            raise ValueError(_EMPTY_URL)
         if format not in FETCH_FIELDS:
             raise ValueError(f'format must be one of {", ".join(FETCH_FIELDS)}, not "{format}"')
         if not 0 < timeout < float("inf"):
@@ -871,6 +881,8 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
         Returns:
             Dictionary containing the search results
         """
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError(_EMPTY_QUERY)
         engine = search_engine.strip().lower() if isinstance(search_engine, str) else ""
         if engine not in SEARCH_ENGINES:
             raise ValueError(
