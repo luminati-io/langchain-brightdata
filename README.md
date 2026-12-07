@@ -135,11 +135,12 @@ Do not bind this tool with `strict=True`: `params` is a free-form object, and a 
 
 - `BrightDataUnlocker` and `BrightDataUnlockerAPIWrapper` are removed. Importing them raises an `ImportError`. Use `BrightDataWebFetch`: its inputs are `url`, `format` and `start`, and it ignores `zone`, `country` and `data_format`.
 - `BrightDataWebScraperAPI` and `BrightDataWebScraperAPIWrapper` are removed. Importing them raises an `ImportError`. Use `BrightDataSearchScrapers` to find a scraper and `BrightDataRunScraper` to run it.
-- The default `brightdata_serp` reply is now each result's link, title and description. Set `reply_format="full"` for Bright Data's whole parsed page, or `parse_results=False` for the HTML page.
+- The default `brightdata_serp` reply is now each result's link, title and description. Set `reply_format="full"` for Bright Data's whole parsed page, or `parse_results=False` for the raw page (HTML, unless the zone is set to return another format).
 - `zone` and `parse_results` are no longer inputs of a search call. Set them when creating the tool. A call that still passes the tool's own `parse_results` value works and gives a deprecation warning.
 - `search_engine` accepts only `"google"` and `"bing"`, and `search_type` only the four values above. Other values are refused before any request.
 - `results_count` does nothing and gives a deprecation warning.
 - A search through a zone that your account does not have now tries to create that zone.
+- A parsed search now names its format in the request (`"data_format": "json"`). Before, a zone whose "Default response format" is Markdown returned a page with no results.
 
 ## Resources
 

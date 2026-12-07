@@ -39,6 +39,29 @@ def _holds_no_results(reply: Any) -> bool:
     return isinstance(reply, dict) and bool(reply) and set(reply) <= _PAGE_FRAME
 
 
+# The only parts a parsed reply holds when Bright Data did not read the engine's page.
+_UNREAD_PARTS = {"general", "input"}
+
+
+def _was_not_read(reply: Any) -> bool:
+    """True for a parsed reply with no results and not even the query: Bright Data did not
+    read the engine's page, so other words would get the same reply.
+
+    Seen on 2026-12-07 from a zone whose default response format was Markdown, before a
+    parsed search named its format in the request: Google's reply held "general" and
+    "input", Bing's "general" only, and neither "general" had a "query". Every recorded
+    page that was read has one (tests/fixtures/serp)."""
+    if isinstance(reply, str):
+        try:
+            reply = json.loads(reply)
+        except ValueError:
+            return False
+    if not isinstance(reply, dict) or not set(reply) <= _UNREAD_PARTS:
+        return False
+    general = reply.get("general")
+    return not (isinstance(general, dict) and general.get("query"))
+
+
 # Raw HTML is a whole page, far too large for a model to read, so the model cannot ask
 # for it. parse_results stays a setting of the tool. In 0.2.0 it was also an input of a
 # search call, and invoke({"query": ..., "parse_results": True}) was the documented way to
@@ -307,7 +330,8 @@ class BrightDataSERP(BaseTool):
       in the same shape. ``"full"`` returns Bright Data's whole parsed page, unchanged: it
       can be over a million characters for a shopping search. (``response_format`` is
       LangChain's own setting of every tool, and is left as LangChain defines it.)
-    - ``parse_results``: ``False`` returns the raw HTML page instead of parsed results.
+    - ``parse_results``: ``False`` returns the raw page instead of parsed results: HTML,
+      unless the zone is set to return another format.
     - ``zone``: the SERP API zone to search through.
     """
 
@@ -433,11 +457,19 @@ class BrightDataSERP(BaseTool):
                 raise ToolException(error_message)
 
             if parse_results_to_use and _holds_no_results(results):
+                engine_name = str(search_engine_to_use).strip().capitalize()
+                if _was_not_read(results):
+                    raise ToolException(
+                        f'Bright Data returned an empty page for "{query}": it holds no '
+                        f"results and not even the query, so {engine_name}'s page was not "
+                        "read. Other words will not help. Check the settings of the zone "
+                        f'"{self.zone}" at https://brightdata.com/cp/zones.'
+                    )
                 asked_type = (
                     f' with search_type "{search_type_to_use}"' if search_type_to_use else ""
                 )
                 raise ToolException(
-                    f'{str(search_engine_to_use).strip().capitalize()} returned a page with '
+                    f'{engine_name} returned a page with '
                     f'no results in it for "{query}"{asked_type}. Try other words'
                     + (", or leave search_type empty." if search_type_to_use else ".")
                 )

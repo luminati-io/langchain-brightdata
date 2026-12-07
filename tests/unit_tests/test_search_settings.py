@@ -68,6 +68,7 @@ def test_settings_on_the_tool_are_used_when_the_call_names_none(rsps):
         "zone": "serp",
         "url": "https://www.bing.com/search?q=pizza&cc=de&setLang=fr&brd_json=1&brd_mobile=1",
         "format": "raw",
+        "data_format": "json",
         "country": "de",
     }
 
