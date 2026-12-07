@@ -140,6 +140,7 @@ Do not bind this tool with `strict=True`: `params` is a free-form object, and a 
 - `search_engine` accepts only `"google"` and `"bing"`, and `search_type` only the four values above. Other values are refused before any request.
 - `results_count` does nothing and gives a deprecation warning.
 - A search through a zone that your account does not have now tries to create that zone.
+- A parsed search now names its format in the request (`"data_format": "json"`). Before, a zone whose "Default response format" is Markdown returned a page with no results. With `parse_results=False` the page comes in the zone's own format.
 
 ## Resources
 

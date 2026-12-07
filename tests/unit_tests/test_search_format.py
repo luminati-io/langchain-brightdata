@@ -127,7 +127,12 @@ def test_every_kind_of_parsed_search_names_it(rsps, settings):
 
 @pytest.mark.parametrize(
     "on_the_tool",
-    [{"zone": "my_zone"}, {"reply_format": "full"}, {"search_engine": "bing"}, {"search_type": "nws"}],
+    [
+        {"zone": "my_zone"},
+        {"reply_format": "full"},
+        {"search_engine": "bing"},
+        {"search_type": "nws"},
+    ],
     ids=str,
 )
 def test_settings_on_the_tool_do_not_change_that(rsps, on_the_tool):
@@ -146,7 +151,11 @@ def test_a_search_for_the_raw_page_names_no_format(rsps):
     BrightDataSERP(parse_results=False).invoke({"query": "pizza"})
 
     assert searches(rsps) == [
-        {"zone": "serp", "url": "https://www.google.com/search?q=pizza&gl=us&hl=en", "format": "raw"}
+        {
+            "zone": "serp",
+            "url": "https://www.google.com/search?q=pizza&gl=us&hl=en",
+            "format": "raw",
+        }
     ]
 
 

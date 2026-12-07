@@ -78,6 +78,15 @@ _DEVICES = {"mobile": "1", "ios": "ios", "android": "android"}
 # An empty query still makes an address Bright Data accepts ("...search?q="), so the
 # search would be sent, and may be billed. It is refused before any request.
 _EMPTY_QUERY = "query is empty. Give the words to search for. Nothing was sent."
+# What a parsed search asks for in the body of its request, next to brd_json=1 in the
+# address. A zone has a "Default response format" in Bright Data's control panel, and
+# https://docs.brightdata.com/products/serp-api/features says brd_json overrides it.
+# Measured 2026-12-07 on a zone set to Markdown: with brd_json=1 alone the reply was a
+# parsed page with no results in it, for Google and for Bing. With this field as well the
+# full results came back, and a zone with the usual setting answered as before. "json" is
+# the value that page gives for the full parsed page (x-unblock-data-format). Bright Data's
+# own MCP server names the format in the body of every search request too.
+SEARCH_DATA_FORMAT = "json"
 
 # The Fetch API: one page per call, no zone. Tool format -> field in the reply.
 FETCH_DATASET_ID = "gd_m6gjtfmeh43we6cqc"
@@ -954,6 +963,9 @@ class BrightDataSERPAPIWrapper(BrightDataAPIWrapper):
             "url": url,
             "format": "raw",
         }
+        if parse_results:
+            # The request says what it wants, so the zone's own setting cannot change it.
+            request_params["data_format"] = SEARCH_DATA_FORMAT
         # Bing takes the country from where the request comes from, more than from "cc".
         # Measured 2026-12-01: with "cc" alone 2 of 20 searches came from the asked
         # country, with the API's own "country" field 24 of 30. Google follows "gl".
